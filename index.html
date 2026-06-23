@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LockIn">
+<title>LockIn</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+:root {
+  --bg: #080808;
+  --surface: #111111;
+  --surface2: #1a1a1a;
+  --surface3: #222222;
+  --border: #2c2c2c;
+  --accent: #c8ff00;
+  --accent2: #a0cc00;
+  --upper: #ff6b35;
+  --lower: #4ea8ff;
+  --text: #f0f0f0;
+  --text-muted: #555;
+  --text-mid: #888;
+  --radius: 16px;
+  --radius-sm: 10px;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  min-height: 100vh;
+  padding-bottom: 100px;
+  overflow-x: hidden;
+}
+
+/* ── HEADER ── */
+.header {
+  padding: 56px 20px 0;
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-name {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.brand-name em { color: var(--accent); font-style: normal; }
+
+.brand-date {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+.streak-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 6px 12px;
+}
+
+.streak-num {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.streak-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ── TABS ── */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.tab {
+  padding: 10px 6px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s;
+  user-select: none;
+}
+
+.tab-type {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  display: block;
+  margin-bottom: 3px;
+}
+
+.tab-letter {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-muted);
+  line-height: 1;
+  display: block;
+}
+
+.tab-day {
+  font-size: 9px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  display: block;
+}
+
+.tab.active-u { border-color: var(--upper); background: rgba(255,107,53,0.1); }
+.tab.active-l { border-color: var(--lower); background: rgba(78,168,255,0.1); }
+.tab.active-u .tab-type, .tab.active-u .tab-letter, .tab.active-u .tab-day { color: var(--upper); }
+.tab.active-l .tab-type, .tab.active-l .tab-letter, .tab.active-l .tab-day { color: var(--lower); }
+
+/* ── CONTENT ── */
+.content { padding: 20px 16px; }
+
+/* ── PROGRESS ── */
+.progress-wrap {
+  margin-bottom: 20px;
+}
+
+.progress-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.progress-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.progress-pct {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.progress-track {
+  height: 4px;
+  background: var(--surface2);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent2), var(--accent));
+  border-radius: 4px;
+  transition: width 0.4s cubic-bezier(.4,0,.2,1);
+  width: 0%;
+}
+
+/* ── SESSION TITLE ── */
+.session-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.session-pill {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 5px 12px;
+  border-radius: 20px;
+}
+
+.pill-u { background: rgba(255,107,53,0.15); color: var(--upper); }
+.pill-l { background: rgba(78,168,255,0.15); color: var(--lower); }
+
+.session-name {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+/* ── EXERCISE CARD ── */
+.ex-card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.ex-card.expanded { border-color: var(--border); }
+
+.ex-head {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ex-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.icon-u { background: rgba(255,107,53,0.15); }
+.icon-l { background: rgba(78,168,255,0.15); }
+
+.ex-info { flex: 1; min-width: 0; }
+
+.ex-name {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.ex-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ex-best {
+  text-align: right;
+}
+
+.ex-best-kg {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.ex-best-lbl {
+  font-size: 9px;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.ex-chevron {
+  color: var(--text-muted);
+  font-size: 10px;
+  transition: transform 0.25s;
+}
+
+.ex-chevron.open { transform: rotate(180deg); }
+
+/* ── BODY ── */
+.ex-body {
+  display: none;
+  padding: 0 16px 16px;
+}
+
+.ex-body.open { display: block; }
+
+/* ── GRAPH ── */
+.graph-wrap {
+  background: var(--surface2);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.graph-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.graph-canvas-wrap {
+  position: relative;
+  height: 80px;
+}
+
+canvas.graph {
+  width: 100%;
+  height: 80px;
+  display: block;
+}
+
+.graph-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 20px 0;
+}
+
+/* ── SETS ── */
+.sets-head {
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr 38px;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+
+.sets-head span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr 38px;
+  gap: 8px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+
+.set-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--surface3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  transition: all 0.2s;
+}
+
+.set-row.done .set-num {
+  background: var(--accent);
+  color: #000;
+}
+
+.set-inp {
+  background: var(--surface3);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  padding: 9px 6px;
+  width: 100%;
+  text-align: center;
+  outline: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+
+.set-inp:focus { border-color: var(--accent); }
+.set-inp::placeholder { color: var(--text-muted); font-weight: 400; font-size: 13px; }
+
+.set-row.done .set-inp {
+  border-color: rgba(200,255,0,0.3);
+  color: var(--accent);
+}
+
+.check-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  transition: all 0.2s;
+  margin: 0 auto;
+  color: transparent;
+}
+
+.set-row.done .check-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+
+.note-inp {
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-mid);
+  font-size: 13px;
+  padding: 10px 12px;
+  width: 100%;
+  outline: none;
+  font-family: inherit;
+  margin-top: 10px;
+  resize: none;
+  transition: border-color 0.15s;
+}
+
+.note-inp:focus { border-color: var(--border); color: var(--text); }
+.note-inp::placeholder { color: var(--text-muted); }
+
+/* ── SAVE BTN ── */
+.save-btn {
+  position: fixed;
+  bottom: 24px;
+  left: 16px;
+  right: 16px;
+  padding: 17px;
+  background: var(--accent);
+  color: #000;
+  font-size: 15px;
+  font-weight: 800;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  letter-spacing: 0.3px;
+  z-index: 200;
+  transition: transform 0.1s, opacity 0.1s;
+  font-family: inherit;
+}
+
+.save-btn:active { transform: scale(0.98); opacity: 0.9; }
+
+/* ── TOAST ── */
+.toast {
+  position: fixed;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%) translateY(16px);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 11px 22px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0;
+  transition: all 0.3s cubic-bezier(.4,0,.2,1);
+  white-space: nowrap;
+  z-index: 300;
+  pointer-events: none;
+}
+
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ── DIVIDER ── */
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0 0 14px;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="brand">
+      <div class="brand-name">Lock<em>In</em></div>
+      <div class="brand-date" id="dateDisplay"></div>
+    </div>
+    <div class="streak-badge">
+      <span class="streak-num" id="streakNum">0</span>
+      <span class="streak-label">séances</span>
+    </div>
+  </div>
+  <div class="tabs">
+    <div class="tab" id="tab-UA" onclick="switchSession('UA')">
+      <span class="tab-type">Upper</span>
+      <span class="tab-letter">A</span>
+      <span class="tab-day">Lundi</span>
+    </div>
+    <div class="tab" id="tab-LA" onclick="switchSession('LA')">
+      <span class="tab-type">Lower</span>
+      <span class="tab-letter">A</span>
+      <span class="tab-day">Mardi</span>
+    </div>
+    <div class="tab" id="tab-UB" onclick="switchSession('UB')">
+      <span class="tab-type">Upper</span>
+      <span class="tab-letter">B</span>
+      <span class="tab-day">Jeudi</span>
+    </div>
+    <div class="tab" id="tab-LB" onclick="switchSession('LB')">
+      <span class="tab-type">Lower</span>
+      <span class="tab-letter">B</span>
+      <span class="tab-day">Vendredi</span>
+    </div>
+  </div>
+</div>
+
+<div class="content" id="mainContent"></div>
+<button class="save-btn" onclick="saveSession()">Enregistrer la séance</button>
+<div class="toast" id="toast"></div>
+
+<script>
+const ICONS = {
+  'Bench Press':'🏋️','Barbell Row':'🔁','Overhead Press':'⬆️','Cable Row':'🔀',
+  'Curl Haltères':'💪','Triceps Pushdown':'📉','Squat':'🦵','Leg Curl Couché':'🔃',
+  'Leg Press':'🦿','Calf Raises':'🦶','Incline Bench Haltères':'📐','Machine Row':'🤖',
+  'Cable Fly':'🦋','Lat Pulldown':'⬇️','Curl EZ Bar':'💪','Skull Crushers':'💀',
+  'Hack Squat':'🏗️','Leg Extension':'📏'
+};
+
+const SESSIONS = {
+  UA:{name:'Upper A',type:'u',exercises:[
+    {id:'ua1',name:'Bench Press',sets:3,reps:'6-8',muscles:'Pecs · Épaules · Triceps'},
+    {id:'ua2',name:'Barbell Row',sets:3,reps:'6-8',muscles:'Dos · Biceps'},
+    {id:'ua3',name:'Overhead Press',sets:3,reps:'8-10',muscles:'Épaules · Triceps'},
+    {id:'ua4',name:'Cable Row',sets:3,reps:'10-12',muscles:'Dos · Biceps'},
+    {id:'ua5',name:'Curl Haltères',sets:3,reps:'10-12',muscles:'Biceps'},
+    {id:'ua6',name:'Triceps Pushdown',sets:3,reps:'10-12',muscles:'Triceps'},
+  ]},
+  LA:{name:'Lower A',type:'l',exercises:[
+    {id:'la1',name:'Squat',sets:3,reps:'6-8',muscles:'Quads · Fessiers · Ischio'},
+    {id:'la2',name:'Leg Curl Couché',sets:3,reps:'10-12',muscles:'Ischio'},
+    {id:'la3',name:'Leg Press',sets:3,reps:'10-12',muscles:'Quads · Fessiers'},
+    {id:'la4',name:'Calf Raises',sets:3,reps:'12-15',muscles:'Mollets'},
+  ]},
+  UB:{name:'Upper B',type:'u',exercises:[
+    {id:'ub1',name:'Incline Bench Haltères',sets:3,reps:'8-10',muscles:'Pecs haut · Épaules'},
+    {id:'ub2',name:'Machine Row',sets:3,reps:'8-10',muscles:'Dos · Biceps'},
+    {id:'ub3',name:'Cable Fly',sets:3,reps:'10-12',muscles:'Pecs'},
+    {id:'ub4',name:'Lat Pulldown',sets:3,reps:'10-12',muscles:'Dos · Biceps'},
+    {id:'ub5',name:'Curl EZ Bar',sets:3,reps:'10-12',muscles:'Biceps'},
+    {id:'ub6',name:'Skull Crushers',sets:3,reps:'10-12',muscles:'Triceps'},
+  ]},
+  LB:{name:'Lower B',type:'l',exercises:[
+    {id:'lb1',name:'Hack Squat',sets:3,reps:'6-8',muscles:'Quads · Fessiers'},
+    {id:'lb2',name:'Leg Press',sets:3,reps:'8-10',muscles:'Quads · Fessiers'},
+    {id:'lb3',name:'Leg Extension',sets:3,reps:'10-12',muscles:'Quads'},
+    {id:'lb4',name:'Leg Curl Couché',sets:3,reps:'10-12',muscles:'Ischio'},
+    {id:'lb5',name:'Calf Raises',sets:3,reps:'12-15',muscles:'Mollets'},
+  ]}
+};
+
+let cur = 'UA';
+let sd = {}; // session data
+
+function initSD(k){
+  if(!sd[k]) sd[k]={};
+  SESSIONS[k].exercises.forEach(ex=>{
+    if(!sd[k][ex.id]) sd[k][ex.id]={
+      sets: Array.from({length:ex.sets},()=>({w:'',r:'',done:false})),
+      note:'', open:false
+    };
+  });
+}
+
+function getHistory(exId){
+  const all = JSON.parse(localStorage.getItem('li_hist')||'[]');
+  return all.filter(e=>e.exId===exId).slice(-8).reverse();
+}
+
+function getBest(exId){
+  const h = getHistory(exId);
+  if(!h.length) return null;
+  let best=0;
+  h.forEach(e=>e.sets.forEach(s=>{const w=parseFloat(s.w);if(w>best)best=w;}));
+  return best>0?best:null;
+}
+
+function getStreak(){
+  const all = JSON.parse(localStorage.getItem('li_hist')||'[]');
+  const dates = [...new Set(all.map(e=>e.date.split('T')[0]))].sort().reverse();
+  return dates.length;
+}
+
+function drawGraph(canvasId, exId){
+  const canvas = document.getElementById(canvasId);
+  if(!canvas) return;
+  const history = getHistory(exId).reverse();
+  if(history.length < 2){
+    const wrap = canvas.parentElement;
+    wrap.innerHTML = '<div class="graph-empty">Pas encore assez de données</div>';
+    return;
+  }
+
+  const dpr = window.devicePixelRatio||1;
+  const W = canvas.offsetWidth||300;
+  const H = 80;
+  canvas.width = W*dpr;
+  canvas.height = H*dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  const pts = history.map(e=>{
+    let best=0;
+    e.sets.forEach(s=>{const w=parseFloat(s.w);if(w>best)best=w;});
+    return best;
+  }).filter(v=>v>0);
+
+  if(pts.length<2){
+    canvas.parentElement.innerHTML='<div class="graph-empty">Pas encore assez de données</div>';
+    return;
+  }
+
+  const minV=Math.min(...pts), maxV=Math.max(...pts);
+  const range=maxV-minV||1;
+  const pad={t:8,b:8,l:4,r:4};
+  const uw=W-pad.l-pad.r, uh=H-pad.t-pad.b;
+
+  const toX=(i)=>pad.l+(i/(pts.length-1))*uw;
+  const toY=(v)=>pad.t+(1-(v-minV)/range)*uh;
+
+  // gradient fill
+  const grad=ctx.createLinearGradient(0,pad.t,0,H-pad.b);
+  grad.addColorStop(0,'rgba(200,255,0,0.25)');
+  grad.addColorStop(1,'rgba(200,255,0,0)');
+
+  ctx.beginPath();
+  ctx.moveTo(toX(0),toY(pts[0]));
+  for(let i=1;i<pts.length;i++){
+    const cpx=(toX(i-1)+toX(i))/2;
+    ctx.bezierCurveTo(cpx,toY(pts[i-1]),cpx,toY(pts[i]),toX(i),toY(pts[i]));
+  }
+  ctx.lineTo(toX(pts.length-1),H-pad.b);
+  ctx.lineTo(toX(0),H-pad.b);
+  ctx.closePath();
+  ctx.fillStyle=grad;
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  ctx.moveTo(toX(0),toY(pts[0]));
+  for(let i=1;i<pts.length;i++){
+    const cpx=(toX(i-1)+toX(i))/2;
+    ctx.bezierCurveTo(cpx,toY(pts[i-1]),cpx,toY(pts[i]),toX(i),toY(pts[i]));
+  }
+  ctx.strokeStyle='#c8ff00';
+  ctx.lineWidth=2;
+  ctx.stroke();
+
+  // dots
+  pts.forEach((v,i)=>{
+    ctx.beginPath();
+    ctx.arc(toX(i),toY(v),3.5,0,Math.PI*2);
+    ctx.fillStyle='#c8ff00';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(toX(i),toY(v),2,0,Math.PI*2);
+    ctx.fillStyle='#000';
+    ctx.fill();
+  });
+
+  // last value label
+  const lx=toX(pts.length-1), ly=toY(pts[pts.length-1]);
+  ctx.font=`bold ${10*dpr/dpr}px -apple-system,sans-serif`;
+  ctx.fillStyle='#c8ff00';
+  ctx.textAlign='right';
+  ctx.fillText(pts[pts.length-1]+'kg',lx-6,ly-6);
+}
+
+function toggleEx(exId){
+  sd[cur][exId].open=!sd[cur][exId].open;
+  const body=document.getElementById('body-'+exId);
+  const chev=document.getElementById('chev-'+exId);
+  const card=document.getElementById('card-'+exId);
+  if(body){
+    body.classList.toggle('open',sd[cur][exId].open);
+    card.classList.toggle('expanded',sd[cur][exId].open);
+  }
+  if(chev) chev.classList.toggle('open',sd[cur][exId].open);
+  if(sd[cur][exId].open){
+    setTimeout(()=>drawGraph('graph-'+exId, exId),50);
+  }
+}
+
+function toggleSet(exId,i){
+  sd[cur][exId].sets[i].done=!sd[cur][exId].sets[i].done;
+  const row=document.getElementById(`row-${exId}-${i}`);
+  const btn=document.getElementById(`btn-${exId}-${i}`);
+  if(row) row.classList.toggle('done',sd[cur][exId].sets[i].done);
+  if(btn) btn.textContent=sd[cur][exId].sets[i].done?'✓':'';
+  updateProgress();
+}
+
+function updateProgress(){
+  const s=SESSIONS[cur];
+  let total=0,done=0;
+  s.exercises.forEach(ex=>{
+    sd[cur][ex.id].sets.forEach(set=>{total++;if(set.done)done++;});
+  });
+  const pct=total>0?Math.round((done/total)*100):0;
+  const fill=document.getElementById('pFill');
+  const pctEl=document.getElementById('pPct');
+  if(fill) fill.style.width=pct+'%';
+  if(pctEl) pctEl.textContent=pct+'%';
+}
+
+function switchSession(k){
+  cur=k;
+  initSD(k);
+  updateTabs();
+  render();
+}
+
+function updateTabs(){
+  Object.keys(SESSIONS).forEach(k=>{
+    const t=document.getElementById('tab-'+k);
+    t.className='tab';
+    if(k===cur) t.classList.add(SESSIONS[k].type==='u'?'active-u':'active-l');
+  });
+}
+
+function render(){
+  const s=SESSIONS[cur];
+  const isU=s.type==='u';
+  const color=isU?'var(--upper)':'var(--lower)';
+
+  let html=`
+    <div class="session-info">
+      <span class="session-pill ${isU?'pill-u':'pill-l'}">${isU?'Haut du corps':'Bas du corps'}</span>
+      <span class="session-name">${s.name}</span>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-top">
+        <span class="progress-label">Progression séance</span>
+        <span class="progress-pct" id="pPct">0%</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="pFill"></div></div>
+    </div>
+  `;
+
+  s.exercises.forEach(ex=>{
+    const d=sd[cur][ex.id];
+    const best=getBest(ex.id);
+    const icon=ICONS[ex.name]||'💪';
+
+    html+=`
+    <div class="ex-card ${d.open?'expanded':''}" id="card-${ex.id}">
+      <div class="ex-head" onclick="toggleEx('${ex.id}')">
+        <div class="ex-icon icon-${s.type}">${icon}</div>
+        <div class="ex-info">
+          <div class="ex-name">${ex.name}</div>
+          <div class="ex-sub">${ex.sets}×${ex.reps} · ${ex.muscles}</div>
+        </div>
+        <div class="ex-right">
+          ${best?`<div class="ex-best"><div class="ex-best-kg">${best}</div><div class="ex-best-lbl">kg best</div></div>`:''}
+          <div class="ex-chevron ${d.open?'open':''}" id="chev-${ex.id}">▼</div>
+        </div>
+      </div>
+      <div class="ex-body ${d.open?'open':''}" id="body-${ex.id}">
+        <div class="divider"></div>
+        <div class="graph-wrap">
+          <div class="graph-title">Progression du poids max</div>
+          <div class="graph-canvas-wrap">
+            <canvas class="graph" id="graph-${ex.id}"></canvas>
+          </div>
+        </div>
+        <div class="sets-head">
+          <span>#</span><span>Poids kg</span><span>Reps</span><span>✓</span>
+        </div>
+    `;
+
+    d.sets.forEach((set,i)=>{
+      html+=`
+      <div class="set-row ${set.done?'done':''}" id="row-${ex.id}-${i}">
+        <div class="set-num">${i+1}</div>
+        <input class="set-inp" type="number" inputmode="decimal" placeholder="—" value="${set.w}"
+          oninput="sd['${cur}']['${ex.id}'].sets[${i}].w=this.value">
+        <input class="set-inp" type="number" inputmode="numeric" placeholder="—" value="${set.r}"
+          oninput="sd['${cur}']['${ex.id}'].sets[${i}].r=this.value">
+        <div class="check-btn" id="btn-${ex.id}-${i}" onclick="toggleSet('${ex.id}',${i})">${set.done?'✓':''}</div>
+      </div>
+      `;
+    });
+
+    html+=`
+        <textarea class="note-inp" rows="1" placeholder="Note, ressenti, technique…"
+          oninput="sd['${cur}']['${ex.id}'].note=this.value">${d.note}</textarea>
+      </div>
+    </div>
+    `;
+  });
+
+  document.getElementById('mainContent').innerHTML=html;
+
+  // redraw graphs for open panels
+  s.exercises.forEach(ex=>{
+    if(sd[cur][ex.id].open) setTimeout(()=>drawGraph('graph-'+ex.id,ex.id),50);
+  });
+
+  updateProgress();
+}
+
+function saveSession(){
+  const s=SESSIONS[cur];
+  const history=JSON.parse(localStorage.getItem('li_hist')||'[]');
+  const date=new Date().toISOString();
+  let saved=0;
+
+  s.exercises.forEach(ex=>{
+    const d=sd[cur][ex.id];
+    const completedSets=d.sets.filter(s=>s.w||s.r);
+    if(completedSets.length>0){
+      history.push({exId:ex.id,sessionKey:cur,date,sets:completedSets.map(s=>({w:s.w,r:s.r})),note:d.note});
+      saved++;
+    }
+  });
+
+  // keep last 10 per exercise
+  const counts={};
+  const trimmed=[];
+  [...history].reverse().forEach(e=>{
+    counts[e.exId]=(counts[e.exId]||0)+1;
+    if(counts[e.exId]<=10) trimmed.unshift(e);
+  });
+
+  localStorage.setItem('li_hist',JSON.stringify(trimmed));
+
+  // update streak
+  document.getElementById('streakNum').textContent=getStreak();
+
+  showToast(saved>0?'✅ Séance enregistrée !':'⚠️ Rentre tes données d\'abord');
+  if(saved>0) render();
+}
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+function init(){
+  const now=new Date();
+  document.getElementById('dateDisplay').textContent=
+    now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  document.getElementById('streakNum').textContent=getStreak();
+
+  const dayMap={1:'UA',2:'LA',4:'UB',5:'LB'};
+  cur=dayMap[now.getDay()]||'UA';
+
+  Object.keys(SESSIONS).forEach(k=>initSD(k));
+  updateTabs();
+  render();
+}
+
+init();
+</script>
+</body>
+</html>
