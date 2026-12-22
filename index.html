@@ -10,6 +10,7 @@
 <title>LockIn</title>
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css?v=1">
+<link rel="stylesheet" href="assets/progress.css?v=1">
 </head>
 <body data-page="workout" data-c="upper">
 
@@ -114,7 +115,7 @@
 <div class="modal-overlay" id="resetModal">
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>Réinitialiser les données ?</h2>
-    <p>Ton historique de séances, tes notes, tes pesées et ta saisie en cours seront effacés définitivement. Tes exercices et le réglage du minuteur sont conservés.</p>
+    <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Tes exercices et le réglage du minuteur sont conservés.</p>
     <div class="stack">
       <button class="btn btn-danger" onclick="confirmReset()">Tout effacer</button>
       <button class="btn btn-soft" onclick="closeModal('resetModal')">Annuler</button>
@@ -133,6 +134,21 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="goalModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+    <h2 id="goalTitle"></h2>
+    <div id="goalBody" style="margin-top:14px"></div>
+    <div class="stack" id="goalActions"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="badgeModal">
+  <div class="sheet" id="badgeSheet" role="dialog" aria-modal="true">
+    <div id="badgeBody"></div>
+    <button class="btn btn-soft" onclick="closeModal('badgeModal')">Fermer</button>
+  </div>
+</div>
+
 <!-- FIN DE SÉANCE -->
 <div class="party" id="party" role="dialog" aria-modal="true">
   <img id="partyImg" src="assets/upper.webp" alt="">
@@ -141,6 +157,7 @@
     <div class="party-tick" style="--n:0"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <h2 style="--n:1">Séance enregistrée</h2>
     <p id="partyText" style="--n:2"></p>
+    <div class="party-news" id="partyNews" style="--n:2"></div>
     <div class="party-nums" id="partyNums" style="--n:3"></div>
     <button class="btn btn-main" style="--n:4" onclick="closeParty()">Terminer</button>
   </div>
@@ -149,6 +166,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="assets/figures.js?v=1"></script>
+<script src="assets/progress.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -423,7 +441,7 @@ function addExercise(){
 function saveSession(){
   if(editMode){showToast('Quitte le mode édition d\'abord','alert');return;}
   const s=SESSIONS[cur];
-  const history=getAllHist();
+  const history=getAllHist(),before=progressSnapshot();
   const date=new Date(getDrafts()[cur]?.at||Date.now()).toISOString();
   const savedIds=[],recap={exos:0,sets:0,kg:0,records:0};
   let saved=0;
@@ -444,11 +462,12 @@ function saveSession(){
   if(!saved)showToast('Rentre tes données d\'abord','alert');
   // La saisie enregistrée est vidée : un second appui ne peut plus l'ajouter une deuxième fois.
   if(saved){savedIds.forEach(id=>delete sd[cur][id]);initSD(cur);saveDraft();justSaved=cur;}
-  if(saved){stopTimer();renderWorkout();openParty(recap);}
+  if(saved){stopTimer();weekShift=null;renderWorkout();openParty(recap,before);}
 }
 
 // ── FIN DE SÉANCE ──
-function openParty(r){
+function openParty(r,before){
+  document.getElementById('partyNews').innerHTML=partyNews(before);
   document.getElementById('partyImg').src=`assets/${SESSIONS[cur].type}.webp`;
   document.getElementById('partyText').textContent=r.records
     ?`${plural(r.records,'record')} battu${r.records>1?'s':''} aujourd'hui, énorme.`
@@ -622,6 +641,10 @@ function renderStats(){
     ${num(bwNow,'poids actuel',' kg')}
     ${num(perSession,'exos par séance')}
   </div></section>`;
+
+  html+=`<section class="sec" id="weekSec">${weekHtml()}</section>
+  <section class="sec" id="goalSec">${goalsHtml()}</section>
+  <section class="sec">${badgesHtml()}</section>`;
 
   // Bodyweight
   html+=`<section class="sec">
@@ -810,7 +833,7 @@ function plural(n,word){return `${n} ${word}${n>1?'s':''}`;}
 
 function buildBackup(){
   return{app:'LockIn',version:BACKUP_VERSION,exportedAt:new Date().toISOString(),data:{
-    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),
+    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),goals:getGoals(),
     timer:parseInt(localStorage.getItem(KEY_TIMER)||'120'),deload:deloadActive
   }};
 }
@@ -846,6 +869,9 @@ function parseBackup(text){
     &&(e.note===undefined||typeof e.note==='string')
     &&Array.isArray(e.sets)&&e.sets.every(s=>s&&isNum(s.w)&&isNum(s.r))));
   check(Array.isArray(bw)&&bw.every(p=>p&&isDate(p.date)&&typeof p.w==='number'));
+  // Les sauvegardes d'avant les objectifs n'ont pas ce champ
+  const goals=b.data.goals??=[];
+  check(Array.isArray(goals)&&goals.every(g=>g&&isId(g.id)&&isId(g.exId)&&typeof g.name==='string'&&Number.isFinite(g.kg)&&g.kg>0&&isDate(g.date)));
   check(Number.isInteger(timer)&&timer>0&&typeof deload==='boolean');
   return b.data;
 }
@@ -857,8 +883,8 @@ async function readImportFile(input){
   try{pendingImport=parseBackup(await file.text());}
   catch(err){showToast('Fichier de sauvegarde invalide','alert');return;}
   document.getElementById('importModalSub').textContent=
-    `Elle contient ${plural(countDays(pendingImport.hist),'séance')} et ${plural(pendingImport.bw.length,'pesée')}. `+
-    `Tes séances et pesées actuelles sont conservées, celles qui manquent sont ajoutées. Les exercices et réglages de la sauvegarde remplacent les versions actuelles.`;
+    `Elle contient ${plural(countDays(pendingImport.hist),'séance')}, ${plural(pendingImport.bw.length,'pesée')} et ${plural(pendingImport.goals.length,'objectif')}. `+
+    `Tes séances, pesées et objectifs actuels sont conservés, ce qui manque est ajouté. Les exercices et réglages de la sauvegarde remplacent les versions actuelles.`;
   document.getElementById('importModal').classList.add('open');
 }
 
@@ -894,6 +920,7 @@ function confirmImport(){
     [KEY_SESSIONS]:JSON.stringify(sessions),
     [KEY_HIST]:JSON.stringify(mergeEntries(getAllHist(),d.hist,e=>e.exId+'|'+e.date)),
     [KEY_BW]:JSON.stringify(mergeEntries(getBW(),d.bw,p=>p.date+'|'+p.w)),
+    [KEY_GOALS]:JSON.stringify(mergeEntries(getGoals(),d.goals,g=>g.id)),
     [KEY_TIMER]:String(d.timer),
     [KEY_DELOAD]:JSON.stringify(d.deload)
   };
@@ -927,6 +954,8 @@ function resetData(){
 function confirmReset(){
   localStorage.removeItem(KEY_HIST);
   localStorage.removeItem(KEY_BW);
+  localStorage.removeItem(KEY_GOALS);
+  weekShift=null;
   localStorage.removeItem(KEY_DELOAD);
   localStorage.removeItem(KEY_DRAFT);
   justSaved=null;
