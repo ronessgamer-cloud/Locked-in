@@ -4,10 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Pas de apple-mobile-web-app-status-bar-style : avec black-translucent, iOS 26 et 27 floutent le haut de l'appli -->
 <meta name="apple-mobile-web-app-title" content="LockIn">
 <meta name="theme-color" content="#0b0b0d">
+<meta name="color-scheme" content="dark">
 <title>LockIn</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css?v=1">
 <link rel="stylesheet" href="assets/progress.css?v=1">
@@ -101,6 +105,17 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="welcomeModal">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <h2>Récupère ton historique</h2>
+    <p>Tes séances d'avant sont restées dans Safari. Si tu n'as pas encore le fichier, ouvre LockIn dans Safari, va dans Réglages et touche «&nbsp;Exporter mes données&nbsp;». Puis reviens l'importer ici.</p>
+    <div class="stack">
+      <button class="btn btn-main" onclick="pickImport()">Importer ma sauvegarde</button>
+      <button class="btn btn-soft" onclick="endWelcome()">Commencer à zéro</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="importModal">
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>Importer cette sauvegarde ?</h2>
@@ -162,6 +177,8 @@
     <button class="btn btn-main" style="--n:4" onclick="closeParty()">Terminer</button>
   </div>
 </div>
+
+<input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="readImportFile(this)">
 
 <div class="toast" id="toast" role="status"></div>
 
@@ -795,6 +812,7 @@ function renderSettings(){
   const saved=parseInt(localStorage.getItem(KEY_TIMER)||'120');
   timerSel=saved;
   document.getElementById('settingsContent').innerHTML=`
+    ${installHtml()}
     <section class="sec">
       <h2>Repos par défaut</h2>
       <div class="presets" style="margin:0">${presetButtons(saved,'saveTimerPref')}</div>
@@ -804,10 +822,9 @@ function renderSettings(){
       <h2>Sauvegarde</h2>
       <div class="stack">
         <button class="btn btn-main" onclick="exportData()">${icon('share')}Exporter mes données</button>
-        <button class="btn btn-soft" onclick="document.getElementById('importFile').click()">${icon('load')}Importer une sauvegarde</button>
+        <button class="btn btn-soft" onclick="pickImport()">${icon('load')}Importer une sauvegarde</button>
       </div>
-      <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="readImportFile(this)">
-      <div class="hint">Tes données sont stockées uniquement dans ce navigateur. Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.</div>
+      <div class="hint">Tes données sont stockées uniquement dans ${INSTALLED?'cette appli':'ce navigateur'}. Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.</div>
     </section>
     <section class="sec">
       <h2>Données</h2>
@@ -876,6 +893,8 @@ function parseBackup(text){
   return b.data;
 }
 
+function pickImport(){document.getElementById('importFile').click();}
+
 async function readImportFile(input){
   const file=input.files[0];
   input.value='';
@@ -942,6 +961,7 @@ function confirmImport(){
     });
   });
   document.getElementById('streakNum').textContent=getStreak();
+  endWelcome();
   renderWorkout();
   renderSettings();
   showToast('Sauvegarde importée');
@@ -968,6 +988,44 @@ function confirmReset(){
   renderSettings();
   renderWorkout();
 }
+
+// ── APPLI INSTALLÉE ──
+// navigator.standalone n'existe que sur iPhone et iPad : false dans Safari, true depuis l'écran d'accueil
+const INSTALLED=navigator.standalone===true||matchMedia('(display-mode:standalone)').matches;
+const KEY_WELCOME='li_welcome';
+
+// iOS donne à l'appli installée un stockage séparé de Safari : l'historique doit passer par un export puis un import
+function installHtml(){
+  if(INSTALLED||navigator.standalone!==false)return '';
+  const step=(n,title,text)=>`<div style="display:flex;gap:13px"><div class="big" style="font-size:24px;width:20px;color:var(--c)">${n}</div><div style="flex:1"><strong>${title}</strong><div style="color:var(--mid);font-size:14px">${text}</div></div></div>`;
+  const hasData=getAllHist().length||getBW().length||localStorage.getItem(KEY_SESSIONS);
+  const draft=Object.keys(getDrafts()).length?' Enregistre d\'abord ta séance en cours, elle n\'est pas dans la sauvegarde.':'';
+  const steps=[
+    ['Ajoute l\'icône','Dans Safari, touche Partager (parfois rangé dans le menu de la page), puis «&nbsp;Sur l\'écran d\'accueil&nbsp;». Laisse «&nbsp;Ouvrir comme app web&nbsp;» activé et touche Ajouter.'],
+    ['Ouvre LockIn depuis l\'icône',hasData?'Touche «&nbsp;Importer ma sauvegarde&nbsp;» et choisis le fichier. Fais-le avec du réseau, ensuite l\'appli marche sans.':'Fais-le une première fois avec du réseau, ensuite l\'appli marche sans.']
+  ];
+  if(hasData)steps.unshift(['Exporte tes données',`L'appli installée démarre vide, elle ne voit pas ce qui est dans Safari.${draft} Touche le bouton, puis «&nbsp;Enregistrer dans Fichiers&nbsp;».
+    <button class="btn btn-main" style="margin-top:10px" onclick="exportData()">${icon('share')}Exporter mes données</button>`]);
+  return `<section class="sec"><h2>Installer sur ton iPhone</h2><div class="panel" style="display:grid;gap:18px">${steps.map((s,i)=>step(i+1,...s)).join('')}</div></section>`;
+}
+
+// Premier lancement depuis l'écran d'accueil : propose de récupérer l'historique resté dans Safari
+function openWelcome(){
+  if(!INSTALLED||localStorage.getItem(KEY_WELCOME)||getAllHist().length||getBW().length)return;
+  document.getElementById('welcomeModal').classList.add('open');
+}
+function endWelcome(){localStorage.setItem(KEY_WELCOME,'1');closeModal('welcomeModal');}
+
+if(INSTALLED)navigator.storage?.persist?.().catch(()=>{});
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(err=>console.warn('Mode hors ligne indisponible',err)));
+
+// Une appli installée peut rester ouverte des jours : au retour après une longue pause, on recharge
+// pour avoir la bonne date et la dernière version. La séance en cours est dans le brouillon.
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)hiddenAt=Date.now();
+  else if(INSTALLED&&hiddenAt&&Date.now()-hiddenAt>2*3600*1000)location.reload();
+});
 
 let toastTimer=null;
 function showToast(msg,ic='check'){
@@ -1000,6 +1058,7 @@ function init(){
   Object.keys(SESSIONS).forEach(k=>initSD(k));
   restoreDrafts();
   updateTabs();renderWorkout();enter('mainContent');
+  openWelcome();
 }
 
 init();
