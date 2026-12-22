@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9ff4a"/><stop offset="1" stop-color="#b4ea00"/></linearGradient></defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <!-- Un kettlebell qui est aussi un cadenas -->
+  <path d="M182 262 160 158Q152 112 198 112H314Q360 112 352 158L330 262" fill="none" stroke="#0b0b0d" stroke-width="42" stroke-linejoin="round"/>
+  <path d="M256 206c74 0 126 50 126 114 0 36-16 62-38 82-6 5-12 6-20 6H188c-8 0-14-1-20-6-22-20-38-46-38-82 0-64 52-114 126-114z" fill="#0b0b0d"/>
+  <path d="M256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" fill="url(#g)"/>
+</svg>
