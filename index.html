@@ -873,6 +873,7 @@ function confirmReset(){
   localStorage.removeItem(KEY_HIST);
   localStorage.removeItem(KEY_BW);
   localStorage.removeItem(KEY_DELOAD);
+  localStorage.removeItem('li_draft'); // séance en cours
   deloadActive=false;
   sd={};
   Object.keys(SESSIONS).forEach(k=>initSD(k));
