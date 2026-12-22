@@ -121,6 +121,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .prev-section{margin-bottom:12px;}
 .prev-title{font-size:10px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;}
 .prev-chips{display:flex;gap:6px;flex-wrap:wrap;}
+.saved-note{font-size:12px;color:var(--text-mid);line-height:1.5;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;}
 .prev-chip{font-size:11px;font-weight:600;color:var(--text-mid);background:var(--surface3);border-radius:6px;padding:4px 10px;}
 
 /* ── EDIT FIELDS ── */
@@ -344,6 +345,30 @@ canvas.graph{width:100%;height:90px;display:block;}
   </div>
 </div>
 
+<!-- IMPORT MODAL -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+    <div class="modal-title">Importer cette sauvegarde ?</div>
+    <div class="modal-sub" id="importModalSub" style="color:var(--text-mid);"></div>
+    <div class="modal-btns">
+      <button class="add-ex-btn" onclick="confirmImport()">Importer</button>
+      <button class="modal-btn-cancel" onclick="closeModal('importModal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESET MODAL -->
+<div class="modal-overlay" id="resetModal">
+  <div class="modal">
+    <div class="modal-title">Réinitialiser les données ?</div>
+    <div class="modal-sub">Ton historique de séances, tes notes, tes pesées et ta saisie en cours seront effacés définitivement. Tes exercices et le réglage du minuteur sont conservés.</div>
+    <div class="modal-btns">
+      <button class="modal-btn-danger" onclick="confirmReset()">Tout effacer</button>
+      <button class="modal-btn-cancel" onclick="closeModal('resetModal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
 <!-- TIMER MODAL -->
 <div class="modal-overlay" id="timerModal">
   <div class="timer-modal-inner">
@@ -370,6 +395,7 @@ canvas.graph{width:100%;height:90px;display:block;}
 const ICONS={'Bench Press':'🏋️','Diverging Seated Row':'🔁','Overhead Press':'⬆️','Lat Pulldown':'⬇️','Curl Haltères':'💪','Triceps Pushdown':'📉','Squat':'🦵','Leg Curl Couché':'🔃','Leg Press':'🦿','Calf Raises':'🦶','Incline Bench Haltères':'📐','Cable Fly':'🦋','Lateral Raises':'🔝','Skull Crushers':'💀','Triceps Overhead Cable':'📏','Machine Row':'🤖','Cable Row':'🔀','Face Pull':'🎯','Curl EZ Bar':'💪','Curl Marteau':'🔨','Hack Squat':'🏗️','Leg Extension':'📐'};
 
 const KEY_SESSIONS='li_s_v4',KEY_HIST='li_hist',KEY_BW='li_bw',KEY_TIMER='li_timer',KEY_DELOAD='li_deload';
+const KEY_DRAFT='li_draft',DRAFT_MAX_AGE=6*24*3600*1000,DRAFT_REOPEN_AGE=12*3600*1000;
 
 const DEFAULT_SESSIONS={
   UP:{name:'Upper',type:'upper',exercises:[
@@ -424,6 +450,16 @@ function getBest(exId){let b=0;getHist(exId).forEach(e=>e.sets.forEach(s=>{const
 function getStreak(){return[...new Set(getAllHist().map(e=>e.date.split('T')[0]))].length;}
 function getBW(){return JSON.parse(localStorage.getItem(KEY_BW)||'[]');}
 
+// Exercise text can come from an imported file, so it must be escaped before going into innerHTML
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');}
+
+function noteHtml(note){
+  if(!note||!note.trim())return '';
+  return `<div class="saved-note">📝 ${esc(note.trim())}</div>`;
+}
+// En décharge, une série de moins par exercice (minimum 2)
+function visibleSets(ex){return deloadActive?Math.max(2,ex.sets-1):ex.sets;}
+
 // Epley 1RM formula
 function calc1RM(weight,reps){if(!weight||!reps||reps<=0)return null;if(reps===1)return weight;return Math.round(weight*(1+reps/30));}
 
@@ -441,6 +477,36 @@ function initSD(k){
   SESSIONS[k].exercises.forEach(ex=>{
     if(!sd[k][ex.id])sd[k][ex.id]={sets:Array.from({length:ex.sets},()=>({w:'',r:'',done:false})),note:'',open:false};
   });
+}
+
+// ── DRAFT (séance en cours, gardée jusqu'à l'enregistrement) ──
+let justSaved=null;
+function getDrafts(){try{return JSON.parse(localStorage.getItem(KEY_DRAFT))||{};}catch(e){return {};}}
+function saveDraft(){
+  justSaved=null;
+  const drafts=getDrafts(),exos={};
+  SESSIONS[cur].exercises.forEach(ex=>{
+    const d=sd[cur][ex.id];
+    if(d.note||d.sets.some(s=>s.w||s.r||s.done))exos[ex.id]=d;
+  });
+  if(Object.keys(exos).length)drafts[cur]={at:Date.now(),exos};else delete drafts[cur];
+  try{localStorage.setItem(KEY_DRAFT,JSON.stringify(drafts));}catch(e){console.warn('Brouillon non sauvegardé',e);}
+}
+// Un brouillon plus vieux que DRAFT_MAX_AGE est ignoré : il ne doit pas se mélanger à la séance de la semaine suivante.
+function restoreDrafts(){
+  const drafts=getDrafts();
+  let latest=null;
+  Object.keys(SESSIONS).forEach(k=>{
+    const draft=drafts[k];
+    if(!draft||!draft.exos||!(Date.now()-draft.at<DRAFT_MAX_AGE))return;
+    SESSIONS[k].exercises.forEach(ex=>{
+      const d=draft.exos[ex.id];
+      if(!d||!Array.isArray(d.sets))return;
+      sd[k][ex.id]={sets:Array.from({length:ex.sets},(_,i)=>d.sets[i]||{w:'',r:'',done:false}),note:d.note||'',open:!!d.open};
+    });
+    if(!latest||draft.at>drafts[latest].at)latest=k;
+  });
+  if(latest&&Date.now()-drafts[latest].at<DRAFT_REOPEN_AGE)cur=latest;
 }
 
 // ── PAGE NAV ──
@@ -483,22 +549,23 @@ function toggleSet(exId,i){
   const btn=document.getElementById(`btn-${exId}-${i}`);
   if(btn)btn.textContent=sd[cur][exId].sets[i].done?'✓':'';
   updateProgress();
+  saveDraft();
   if(sd[cur][exId].sets[i].done){timerSecs=timerSel;if(timerInterval)clearInterval(timerInterval);document.getElementById('timerBanner').classList.add('visible');tick();timerInterval=setInterval(tick,1000);}
 }
 function updateProgress(){
   const s=SESSIONS[cur];let total=0,done=0;
-  s.exercises.forEach(ex=>{sd[cur][ex.id].sets.forEach(set=>{total++;if(set.done)done++;});});
+  s.exercises.forEach(ex=>{sd[cur][ex.id].sets.slice(0,visibleSets(ex)).forEach(set=>{total++;if(set.done)done++;});});
   const pct=total>0?Math.round((done/total)*100):0;
   document.getElementById('pFill')?.style.setProperty('width',pct+'%');
   const pEl=document.getElementById('pPct');if(pEl)pEl.textContent=pct+'%';
 }
 function updateExName(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.name=v;saveSessions();}}
-function updateExSets(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){const n=parseInt(v)||3;ex.sets=n;sd[cur][id].sets=Array.from({length:n},(_,i)=>sd[cur][id].sets[i]||{w:'',r:'',done:false});saveSessions();}}
+function updateExSets(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){const n=parseInt(v)||3;ex.sets=n;sd[cur][id].sets=Array.from({length:n},(_,i)=>sd[cur][id].sets[i]||{w:'',r:'',done:false});saveSessions();saveDraft();}}
 function updateExReps(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.reps=v;saveSessions();}}
 function updateExMuscles(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.muscles=v;saveSessions();}}
 function askDelete(id,name){pendingDeleteId=id;document.getElementById('deleteModalSub').textContent=`"${name}" sera supprimé.`;document.getElementById('deleteModal').classList.add('open');}
 function closeModal(id){if(id==='deleteModal')pendingDeleteId=null;document.getElementById(id).classList.remove('open');}
-function confirmDelete(){if(!pendingDeleteId)return;SESSIONS[cur].exercises=SESSIONS[cur].exercises.filter(e=>e.id!==pendingDeleteId);delete sd[cur][pendingDeleteId];saveSessions();closeModal('deleteModal');renderWorkout();showToast('🗑️ Supprimé');}
+function confirmDelete(){if(!pendingDeleteId)return;SESSIONS[cur].exercises=SESSIONS[cur].exercises.filter(e=>e.id!==pendingDeleteId);delete sd[cur][pendingDeleteId];saveSessions();saveDraft();closeModal('deleteModal');renderWorkout();showToast('🗑️ Supprimé');}
 function addExercise(){
   const name=document.getElementById('newExName').value.trim();
   if(!name){showToast('⚠️ Entre un nom');return;}
@@ -517,18 +584,20 @@ function saveSession(){
   if(editMode){showToast('⚠️ Quitte le mode édition d\'abord');return;}
   const s=SESSIONS[cur];
   const history=getAllHist();
-  const date=new Date().toISOString();
+  const date=new Date(getDrafts()[cur]?.at||Date.now()).toISOString();
+  const savedIds=[];
   let saved=0;
   s.exercises.forEach(ex=>{
     const d=sd[cur][ex.id];
     const cs=d.sets.filter(s=>s.w||s.r);
-    if(cs.length){history.push({exId:ex.id,sessionKey:cur,date,sets:cs.map(s=>({w:s.w,r:s.r})),note:d.note});saved++;}
+    if(cs.length){history.push({exId:ex.id,sessionKey:cur,date,sets:cs.map(s=>({w:s.w,r:s.r})),note:d.note});savedIds.push(ex.id);saved++;}
   });
-  const counts={},trimmed=[];
-  [...history].reverse().forEach(e=>{counts[e.exId]=(counts[e.exId]||0)+1;if(counts[e.exId]<=15)trimmed.unshift(e);});
-  localStorage.setItem(KEY_HIST,JSON.stringify(trimmed));
+  localStorage.setItem(KEY_HIST,JSON.stringify(history));
   document.getElementById('streakNum').textContent=getStreak();
+  if(!saved&&justSaved===cur){showToast('✅ Séance déjà enregistrée');return;}
   showToast(saved?'✅ Séance enregistrée !':'⚠️ Rentre tes données d\'abord');
+  // La saisie enregistrée est vidée : un second appui ne peut plus l'ajouter une deuxième fois.
+  if(saved){savedIds.forEach(id=>delete sd[cur][id]);initSD(cur);saveDraft();justSaved=cur;}
   if(saved)renderWorkout();
 }
 
@@ -614,7 +683,7 @@ function renderWorkout(){
     const best=getBest(ex.id);
     const last=getLast(ex.id);
     const icon=ICONS[ex.name]||'💪';
-    const setsToShow=deloadActive?Math.max(2,ex.sets-1):ex.sets;
+    const setsToShow=visibleSets(ex);
 
     html+=`<div class="ex-card${editMode?' edit-mode':''}" id="card-${ex.id}">`;
 
@@ -622,27 +691,27 @@ function renderWorkout(){
       html+=`
         <div class="ex-head" style="cursor:default">
           <div class="ex-icon icon-${type}">${icon}</div>
-          <div class="ex-info"><div class="ex-name">${ex.name}</div><div class="ex-sub">${ex.sets}×${ex.reps}</div></div>
-          <div class="ex-delete-btn" onclick="askDelete('${ex.id}','${ex.name.replace(/'/g,"\\'")}')">🗑️</div>
+          <div class="ex-info"><div class="ex-name">${esc(ex.name)}</div><div class="ex-sub">${ex.sets}×${esc(ex.reps)}</div></div>
+          <div class="ex-delete-btn" data-name="${esc(ex.name)}" onclick="askDelete('${ex.id}',this.dataset.name)">🗑️</div>
         </div>
         <div class="ex-body open"><div class="divider"></div>
           <div class="edit-fields">
-            <div class="edit-field-row"><span class="edit-field-label">Nom</span><input class="edit-field-inp" value="${ex.name}" onchange="updateExName('${ex.id}',this.value)"></div>
+            <div class="edit-field-row"><span class="edit-field-label">Nom</span><input class="edit-field-inp" value="${esc(ex.name)}" onchange="updateExName('${ex.id}',this.value)"></div>
             <div class="edit-field-row"><span class="edit-field-label">Séries</span><input class="edit-field-inp" type="number" value="${ex.sets}" onchange="updateExSets('${ex.id}',this.value)"></div>
-            <div class="edit-field-row"><span class="edit-field-label">Reps</span><input class="edit-field-inp" value="${ex.reps}" onchange="updateExReps('${ex.id}',this.value)"></div>
-            <div class="edit-field-row"><span class="edit-field-label">Muscles</span><input class="edit-field-inp" value="${ex.muscles}" onchange="updateExMuscles('${ex.id}',this.value)"></div>
+            <div class="edit-field-row"><span class="edit-field-label">Reps</span><input class="edit-field-inp" value="${esc(ex.reps)}" onchange="updateExReps('${ex.id}',this.value)"></div>
+            <div class="edit-field-row"><span class="edit-field-label">Muscles</span><input class="edit-field-inp" value="${esc(ex.muscles)}" onchange="updateExMuscles('${ex.id}',this.value)"></div>
           </div>
         </div>`;
     } else {
       let prevHtml='';
       if(last&&last.sets.length){
         const chips=last.sets.map(s=>`<span class="prev-chip">${s.w||'?'}kg×${s.r||'?'}</span>`).join('');
-        prevHtml=`<div class="prev-section"><div class="prev-title">Dernière fois</div><div class="prev-chips">${chips}</div></div>`;
+        prevHtml=`<div class="prev-section"><div class="prev-title">Dernière fois</div><div class="prev-chips">${chips}</div>${noteHtml(last.note)}</div>`;
       }
       html+=`
         <div class="ex-head" onclick="toggleEx('${ex.id}')">
           <div class="ex-icon icon-${type}">${icon}</div>
-          <div class="ex-info"><div class="ex-name">${ex.name}</div><div class="ex-sub">${setsToShow}×${ex.reps} · ${ex.muscles}</div></div>
+          <div class="ex-info"><div class="ex-name">${esc(ex.name)}</div><div class="ex-sub">${setsToShow}×${esc(ex.reps)} · ${esc(ex.muscles)}</div></div>
           <div class="ex-right">
             ${best?`<div><div class="ex-best-kg">${best}</div><div class="ex-best-lbl">kg best</div></div>`:''}
             <div class="ex-chevron${d.open?' open':''}" id="chev-${ex.id}">▼</div>
@@ -657,12 +726,12 @@ function renderWorkout(){
       sets.forEach((set,i)=>{
         html+=`<div class="set-row${set.done?' done':''}" id="row-${ex.id}-${i}">
           <div class="set-num">${i+1}</div>
-          <input class="set-inp" type="number" inputmode="decimal" placeholder="${last&&last.sets[i]?last.sets[i].w:'—'}" value="${set.w}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].w=this.value">
-          <input class="set-inp" type="number" inputmode="numeric" placeholder="${last&&last.sets[i]?last.sets[i].r:'—'}" value="${set.r}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].r=this.value">
+          <input class="set-inp" type="number" inputmode="decimal" placeholder="${last&&last.sets[i]?last.sets[i].w:'—'}" value="${set.w}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].w=this.value;saveDraft()">
+          <input class="set-inp" type="number" inputmode="numeric" placeholder="${last&&last.sets[i]?last.sets[i].r:'—'}" value="${set.r}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].r=this.value;saveDraft()">
           <div class="check-btn" id="btn-${ex.id}-${i}" onclick="toggleSet('${ex.id}',${i})">${set.done?'✓':''}</div>
         </div>`;
       });
-      html+=`<textarea class="note-inp" rows="1" placeholder="Note…" oninput="sd['${cur}']['${ex.id}'].note=this.value">${d.note}</textarea>${renderCurve(ex.id)}</div>`;
+      html+=`<textarea class="note-inp" rows="1" placeholder="Note…" oninput="sd['${cur}']['${ex.id}'].note=this.value;saveDraft()">${d.note}</textarea>${renderCurve(ex.id)}</div>`;
     }
     html+=`</div>`;
   });
@@ -769,7 +838,7 @@ function renderStats(){
         const nextW=currW+2.5;
         html+=`<div class="suggest-row">
           <div>
-            <div class="suggest-name">${ex.name}</div>
+            <div class="suggest-name">${esc(ex.name)}</div>
             <div class="suggest-current">Dernier : ${currW}kg × ${last.sets.length} séries</div>
           </div>
           <div class="suggest-badge">
@@ -799,7 +868,7 @@ function renderStats(){
   const sessColors={UP:'var(--upper)',LO:'var(--lower)',PU:'var(--push)',PL:'var(--pull)',LE:'var(--legs)'};
   const sessNames={UP:'Upper',LO:'Lower',PU:'Push',PL:'Pull',LE:'Legs'};
 
-  Object.entries(byDate).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,10).forEach(([date,data],idx)=>{
+  Object.entries(byDate).sort((a,b)=>b[0].localeCompare(a[0])).forEach(([date,data],idx)=>{
     const formatted=new Date(date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
     const col=sessColors[data.key]||'var(--text-muted)';
     const label=sessNames[data.key]||data.key;
@@ -812,7 +881,7 @@ function renderStats(){
     data.entries.forEach(e=>{
       const exName=Object.values(SESSIONS).flatMap(s=>s.exercises).find(ex=>ex.id===e.exId)?.name||e.exId;
       const chips=e.sets.map(s=>`<span class="hist-set-chip">${s.w||'?'}kg×${s.r||'?'}</span>`).join('');
-      html+=`<div class="hist-ex-name">${exName}</div><div class="hist-sets-row">${chips}</div>`;
+      html+=`<div class="hist-ex-name">${esc(exName)}</div><div class="hist-sets-row">${chips}</div>${noteHtml(e.note)}`;
     });
     html+=`</div></div>`;
   });
@@ -852,7 +921,7 @@ function drawBWGraph(){
   const canvas=document.getElementById('bwGraph');
   if(!canvas)return;
   const data=getBW();
-  if(data.length<2){canvas.parentElement.innerHTML+='';const wrap=canvas.parentElement;const old=wrap.querySelector('canvas');if(old)old.insertAdjacentHTML('afterend','<div class="graph-empty">Ajoute au moins 2 pesées pour voir le graphique</div>');if(old)old.remove();return;}
+  if(data.length<2){canvas.outerHTML='<div class="graph-empty">Ajoute au moins 2 pesées pour voir le graphique</div>';return;}
   const dpr=window.devicePixelRatio||1;
   const W=canvas.offsetWidth||300,H=90;
   canvas.width=W*dpr;canvas.height=H*dpr;
@@ -894,6 +963,13 @@ function renderSettings(){
       <div style="font-size:12px;color:var(--text-muted);line-height:1.6;">Le minuteur se lance automatiquement quand tu coches une série. Recommandé : 2-3 min sur les composés, 90s sur les isolations.</div>
     </div>
     <div class="stat-section">
+      <div class="stat-section-title">Sauvegarde</div>
+      <button class="add-ex-btn" onclick="exportData()" style="margin-bottom:10px;">Exporter mes données</button>
+      <button class="modal-btn-cancel" onclick="document.getElementById('importFile').click()" style="width:100%;color:var(--text);">Importer une sauvegarde</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="readImportFile(this)">
+      <div style="font-size:12px;color:var(--text-mid);margin-top:10px;line-height:1.6;">Tes données sont stockées uniquement dans ce navigateur. Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.</div>
+    </div>
+    <div class="stat-section">
       <div class="stat-section-title">Données</div>
       <button onclick="resetData()" style="width:100%;padding:14px;background:rgba(255,68,85,0.1);border:1px solid rgba(255,68,85,0.3);color:var(--danger);font-size:14px;font-weight:700;border-radius:var(--radius-sm);cursor:pointer;font-family:inherit;">🗑️ Réinitialiser toutes les données</button>
     </div>
@@ -908,6 +984,125 @@ function saveTimerPref(s,btn){
   showToast('✅ Timer mis à jour');
 }
 
+// ── BACKUP ──
+const BACKUP_VERSION=1;
+let pendingImport=null;
+
+function countDays(hist){return new Set(hist.map(e=>e.date.split('T')[0])).size;}
+function plural(n,word){return `${n} ${word}${n>1?'s':''}`;}
+
+function buildBackup(){
+  return{app:'LockIn',version:BACKUP_VERSION,exportedAt:new Date().toISOString(),data:{
+    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),
+    timer:parseInt(localStorage.getItem(KEY_TIMER)||'120'),deload:deloadActive
+  }};
+}
+
+async function exportData(){
+  const file=new File([JSON.stringify(buildBackup(),null,2)],`lockin-sauvegarde-${new Date().toISOString().split('T')[0]}.json`,{type:'application/json'});
+  // Phones: the share sheet, because downloads are unreliable in an app opened from the iOS home screen
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});showToast('✅ Sauvegarde exportée');return;}
+    catch(err){if(err.name==='AbortError')return;}
+  }
+  const url=URL.createObjectURL(file);
+  const a=document.createElement('a');
+  a.href=url;a.download=file.name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  showToast('✅ Sauvegarde exportée');
+}
+
+// Returns the backup's data, or throws if anything in it could break the app
+function parseBackup(text){
+  const check=ok=>{if(!ok)throw new Error('invalid backup');};
+  const isId=v=>typeof v==='string'&&/^[\w-]+$/.test(v);
+  const isDate=v=>typeof v==='string'&&!isNaN(Date.parse(v));
+  const isNum=v=>v===''||((typeof v==='string'||typeof v==='number')&&isFinite(v));
+  const b=JSON.parse(text);
+  check(b&&b.app==='LockIn'&&b.version===BACKUP_VERSION&&b.data);
+  const{sessions,hist,bw,timer,deload}=b.data;
+  check(sessions&&Object.keys(SESSIONS).every(k=>Array.isArray(sessions[k]?.exercises)));
+  Object.keys(SESSIONS).forEach(k=>sessions[k].exercises.forEach(ex=>
+    check(ex&&isId(ex.id)&&Number.isInteger(ex.sets)&&ex.sets<=100&&['name','reps','muscles'].every(f=>typeof ex[f]==='string'))));
+  check(Array.isArray(hist)&&hist.every(e=>e&&isId(e.exId)&&isId(e.sessionKey)&&isDate(e.date)
+    &&(e.note===undefined||typeof e.note==='string')
+    &&Array.isArray(e.sets)&&e.sets.every(s=>s&&isNum(s.w)&&isNum(s.r))));
+  check(Array.isArray(bw)&&bw.every(p=>p&&isDate(p.date)&&typeof p.w==='number'));
+  check(Number.isInteger(timer)&&timer>0&&typeof deload==='boolean');
+  return b.data;
+}
+
+async function readImportFile(input){
+  const file=input.files[0];
+  input.value='';
+  if(!file)return;
+  try{pendingImport=parseBackup(await file.text());}
+  catch(err){showToast('⚠️ Fichier de sauvegarde invalide');return;}
+  document.getElementById('importModalSub').textContent=
+    `Elle contient ${plural(countDays(pendingImport.hist),'séance')} et ${plural(pendingImport.bw.length,'pesée')}. `+
+    `Tes séances et pesées actuelles sont conservées, celles qui manquent sont ajoutées. Les exercices et réglages de la sauvegarde remplacent les versions actuelles.`;
+  document.getElementById('importModal').classList.add('open');
+}
+
+// Adds what is missing and never drops an existing entry, so importing twice changes nothing
+function mergeEntries(current,imported,keyOf){
+  if(!current.length)return imported;
+  const known=new Set(current.map(keyOf));
+  // getLast() and the weight graph rely on chronological order
+  return[...current,...imported.filter(e=>!known.has(keyOf(e)))].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+}
+
+function mergeSessions(imported){
+  const customised=localStorage.getItem(KEY_SESSIONS)!==null;
+  const merged={};
+  Object.keys(SESSIONS).forEach(k=>{
+    const exercises=[...imported[k].exercises];
+    if(customised){
+      const known=new Set(exercises.map(ex=>ex.id));
+      exercises.push(...SESSIONS[k].exercises.filter(ex=>!known.has(ex.id)));
+    }
+    merged[k]={...SESSIONS[k],exercises};
+  });
+  return merged;
+}
+
+function confirmImport(){
+  const d=pendingImport;
+  if(!d)return;
+  pendingImport=null;
+  closeModal('importModal');
+  const sessions=mergeSessions(d.sessions);
+  const values={
+    [KEY_SESSIONS]:JSON.stringify(sessions),
+    [KEY_HIST]:JSON.stringify(mergeEntries(getAllHist(),d.hist,e=>e.exId+'|'+e.date)),
+    [KEY_BW]:JSON.stringify(mergeEntries(getBW(),d.bw,p=>p.date+'|'+p.w)),
+    [KEY_TIMER]:String(d.timer),
+    [KEY_DELOAD]:JSON.stringify(d.deload)
+  };
+  const before=Object.keys(values).map(k=>[k,localStorage.getItem(k)]);
+  try{Object.entries(values).forEach(([k,v])=>localStorage.setItem(k,v));}
+  catch(err){
+    before.forEach(([k,v])=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v));
+    showToast('⚠️ Import impossible : stockage plein');
+    return;
+  }
+  SESSIONS=sessions;
+  deloadActive=d.deload;
+  // Match the open workout to the imported set counts without clearing what is already typed
+  Object.keys(SESSIONS).forEach(k=>{
+    initSD(k);
+    SESSIONS[k].exercises.forEach(ex=>{
+      const x=sd[k][ex.id];
+      x.sets=Array.from({length:ex.sets},(_,i)=>x.sets[i]||{w:'',r:'',done:false});
+    });
+  });
+  document.getElementById('streakNum').textContent=getStreak();
+  renderWorkout();
+  renderSettings();
+  showToast('✅ Sauvegarde importée');
+}
+
 function resetData(){
   // Use custom modal instead of confirm() which fails in iframes
   document.getElementById('resetModal').classList.add('open');
@@ -916,10 +1111,16 @@ function confirmReset(){
   localStorage.removeItem(KEY_HIST);
   localStorage.removeItem(KEY_BW);
   localStorage.removeItem(KEY_DELOAD);
+  localStorage.removeItem(KEY_DRAFT);
+  justSaved=null;
   deloadActive=false;
+  sd={};
+  Object.keys(SESSIONS).forEach(k=>initSD(k));
+  document.getElementById('streakNum').textContent=getStreak();
   closeModal('resetModal');
   showToast('🗑️ Données réinitialisées');
   renderSettings();
+  renderWorkout();
 }
 
 function showToast(msg){
@@ -937,6 +1138,7 @@ function init(){
   cur=dayMap[now.getDay()]||'UP';
   timerSel=parseInt(localStorage.getItem(KEY_TIMER)||'120');
   Object.keys(SESSIONS).forEach(k=>initSD(k));
+  restoreDrafts();
   updateTabs();renderWorkout();
 }
 
