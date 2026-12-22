@@ -121,6 +121,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .prev-section{margin-bottom:12px;}
 .prev-title{font-size:10px;color:var(--text-muted);font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;}
 .prev-chips{display:flex;gap:6px;flex-wrap:wrap;}
+.saved-note{font-size:12px;color:var(--text-mid);line-height:1.5;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;}
 .prev-chip{font-size:11px;font-weight:600;color:var(--text-mid);background:var(--surface3);border-radius:6px;padding:4px 10px;}
 
 /* ── EDIT FIELDS ── */
@@ -335,6 +336,18 @@ canvas.graph{width:100%;height:90px;display:block;}
   </div>
 </div>
 
+<!-- RESET MODAL -->
+<div class="modal-overlay" id="resetModal">
+  <div class="modal">
+    <div class="modal-title">Réinitialiser les données ?</div>
+    <div class="modal-sub">Ton historique de séances, tes notes, tes pesées et ta saisie en cours seront effacés définitivement. Tes exercices et le réglage du minuteur sont conservés.</div>
+    <div class="modal-btns">
+      <button class="modal-btn-danger" onclick="confirmReset()">Tout effacer</button>
+      <button class="modal-btn-cancel" onclick="closeModal('resetModal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
 <!-- TIMER MODAL -->
 <div class="modal-overlay" id="timerModal">
   <div class="timer-modal-inner">
@@ -415,6 +428,14 @@ function getBest(exId){let b=0;getHist(exId).forEach(e=>e.sets.forEach(s=>{const
 function getStreak(){return[...new Set(getAllHist().map(e=>e.date.split('T')[0]))].length;}
 function getBW(){return JSON.parse(localStorage.getItem(KEY_BW)||'[]');}
 
+function noteHtml(note){
+  if(!note||!note.trim())return '';
+  const esc=note.trim().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return `<div class="saved-note">📝 ${esc}</div>`;
+}
+// En décharge, une série de moins par exercice (minimum 2)
+function visibleSets(ex){return deloadActive?Math.max(2,ex.sets-1):ex.sets;}
+
 // Epley 1RM formula
 function calc1RM(weight,reps){if(!weight||!reps||reps<=0)return null;if(reps===1)return weight;return Math.round(weight*(1+reps/30));}
 
@@ -478,7 +499,7 @@ function toggleSet(exId,i){
 }
 function updateProgress(){
   const s=SESSIONS[cur];let total=0,done=0;
-  s.exercises.forEach(ex=>{sd[cur][ex.id].sets.forEach(set=>{total++;if(set.done)done++;});});
+  s.exercises.forEach(ex=>{sd[cur][ex.id].sets.slice(0,visibleSets(ex)).forEach(set=>{total++;if(set.done)done++;});});
   const pct=total>0?Math.round((done/total)*100):0;
   document.getElementById('pFill')?.style.setProperty('width',pct+'%');
   const pEl=document.getElementById('pPct');if(pEl)pEl.textContent=pct+'%';
@@ -550,7 +571,7 @@ function renderWorkout(){
     const best=getBest(ex.id);
     const last=getLast(ex.id);
     const icon=ICONS[ex.name]||'💪';
-    const setsToShow=deloadActive?Math.max(2,ex.sets-1):ex.sets;
+    const setsToShow=visibleSets(ex);
 
     html+=`<div class="ex-card${editMode?' edit-mode':''}" id="card-${ex.id}">`;
 
@@ -573,7 +594,7 @@ function renderWorkout(){
       let prevHtml='';
       if(last&&last.sets.length){
         const chips=last.sets.map(s=>`<span class="prev-chip">${s.w||'?'}kg×${s.r||'?'}</span>`).join('');
-        prevHtml=`<div class="prev-section"><div class="prev-title">Dernière fois</div><div class="prev-chips">${chips}</div></div>`;
+        prevHtml=`<div class="prev-section"><div class="prev-title">Dernière fois</div><div class="prev-chips">${chips}</div>${noteHtml(last.note)}</div>`;
       }
       html+=`
         <div class="ex-head" onclick="toggleEx('${ex.id}')">
@@ -748,7 +769,7 @@ function renderStats(){
     data.entries.forEach(e=>{
       const exName=Object.values(SESSIONS).flatMap(s=>s.exercises).find(ex=>ex.id===e.exId)?.name||e.exId;
       const chips=e.sets.map(s=>`<span class="hist-set-chip">${s.w||'?'}kg×${s.r||'?'}</span>`).join('');
-      html+=`<div class="hist-ex-name">${exName}</div><div class="hist-sets-row">${chips}</div>`;
+      html+=`<div class="hist-ex-name">${exName}</div><div class="hist-sets-row">${chips}</div>${noteHtml(e.note)}`;
     });
     html+=`</div></div>`;
   });
@@ -788,7 +809,7 @@ function drawBWGraph(){
   const canvas=document.getElementById('bwGraph');
   if(!canvas)return;
   const data=getBW();
-  if(data.length<2){canvas.parentElement.innerHTML+='';const wrap=canvas.parentElement;const old=wrap.querySelector('canvas');if(old)old.insertAdjacentHTML('afterend','<div class="graph-empty">Ajoute au moins 2 pesées pour voir le graphique</div>');if(old)old.remove();return;}
+  if(data.length<2){canvas.outerHTML='<div class="graph-empty">Ajoute au moins 2 pesées pour voir le graphique</div>';return;}
   const dpr=window.devicePixelRatio||1;
   const W=canvas.offsetWidth||300,H=90;
   canvas.width=W*dpr;canvas.height=H*dpr;
@@ -853,9 +874,13 @@ function confirmReset(){
   localStorage.removeItem(KEY_BW);
   localStorage.removeItem(KEY_DELOAD);
   deloadActive=false;
+  sd={};
+  Object.keys(SESSIONS).forEach(k=>initSD(k));
+  document.getElementById('streakNum').textContent=getStreak();
   closeModal('resetModal');
   showToast('🗑️ Données réinitialisées');
   renderSettings();
+  renderWorkout();
 }
 
 function showToast(msg){
