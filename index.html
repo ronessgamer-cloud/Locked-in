@@ -13,13 +13,53 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/style.css?v=1">
+<link rel="stylesheet" href="assets/style.css?v=2">
 <link rel="stylesheet" href="assets/progress.css?v=1">
+<link rel="stylesheet" href="assets/home.css?v=1">
+<link rel="stylesheet" href="assets/rest.css?v=1">
 </head>
-<body data-page="workout" data-c="upper">
+<body data-page="home" data-c="upper">
+
+<!-- ══ INTRO ══ (coordonnées de icon.svg, recentrées sur le trou de la serrure) -->
+<div class="intro" id="intro" aria-hidden="true">
+  <svg viewBox="-560 -560 1120 1120"><g class="intro-zoom">
+    <path fill="#0b0b0d" fill-rule="evenodd" d="M-9000-9000H9000V9000H-9000ZM256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
+    <circle class="intro-ring" r="190"/>
+    <g class="intro-logo">
+      <g class="intro-bow"><path d="M182 262 160 158Q152 112 198 112H314Q360 112 352 158L330 262" transform="translate(-256 -293)" fill="none" stroke="#c8ff00" stroke-width="42" stroke-linejoin="round"/></g>
+      <path fill="#c8ff00" fill-rule="evenodd" d="M256 206c74 0 126 50 126 114 0 36-16 62-38 82-6 5-12 6-20 6H188c-8 0-14-1-20-6-22-20-38-46-38-82 0-64 52-114 126-114zM256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
+      <path class="intro-plug" fill="#0b0b0d" d="M256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
+    </g>
+  </g></svg>
+  <div class="intro-name"><span style="--n:0">L</span><span style="--n:1">o</span><span style="--n:2">c</span><span style="--n:3">k</span><span style="--n:4">I</span><span style="--n:5">n</span></div>
+</div>
+<script>
+// Pas d'intro si une séance est en cours (iOS relance souvent l'appli entre deux séries) ou si les animations sont réduites
+(()=>{
+  let busy=false;
+  try{busy=Object.values(JSON.parse(localStorage.getItem('li_draft'))||{}).some(d=>Date.now()-d.at<12*3600*1000);}catch(e){}
+  if(busy||matchMedia('(prefers-reduced-motion:reduce)').matches)document.getElementById('intro').remove();
+})();
+</script>
+
+<!-- ══ PAGE: ACCUEIL ══ -->
+<div class="page active" id="page-home">
+  <div class="hero tall">
+    <div class="hero-img"><img class="on" id="homeImg" src="assets/upper.webp" alt=""></div>
+    <div class="top">
+      <div>
+        <div class="brand-name">LockIn</div>
+        <div class="brand-date" id="homeDate"></div>
+      </div>
+      <div class="glass streak"><span class="streak-num" id="homeStreak">0</span>séances</div>
+    </div>
+    <div class="hero-text" id="homeText"></div>
+  </div>
+  <div class="content" id="homeContent"></div>
+</div>
 
 <!-- ══ PAGE: SÉANCE ══ -->
-<div class="page active" id="page-workout">
+<div class="page" id="page-workout">
   <div class="hero">
     <div class="hero-img" id="heroImg">
       <img data-k="UP" src="assets/upper.webp" alt="">
@@ -82,16 +122,32 @@
 
 <!-- ── NAV ── -->
 <nav class="nav" id="nav"><div class="nav-ind"></div>
-  <button class="nav-item active" id="nav-workout" onclick="switchPage('workout')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 12h7M6 6.5v11M18 6.5v11M8.5 8v8M15.5 8v8M3.5 10v4M20.5 10v4"/></svg>Séance</button>
+  <button class="nav-item active" id="nav-home" onclick="switchPage('home')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5V15h-5v5.5H5a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+  <button class="nav-item" id="nav-workout" onclick="switchPage('workout')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 12h7M6 6.5v11M18 6.5v11M8.5 8v8M15.5 8v8M3.5 10v4M20.5 10v4"/></svg>Séance</button>
   <button class="nav-item" id="nav-stats" onclick="switchPage('stats')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5.5-6 4 3.5L20 7M15 7h5v5"/></svg>Stats</button>
   <button class="nav-item" id="nav-settings" onclick="switchPage('settings')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M18.5 7.5H20M4 16.5h1.5M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.5"/><circle cx="8" cy="16.5" r="2.5"/></svg>Réglages</button>
 </nav>
 
 <!-- MINUTEUR EN COURS -->
 <div class="timer" id="timerBanner">
-  <svg class="ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="23"/><circle class="ring-fg" id="timerRing" pathLength="1" cx="27" cy="27" r="23"/></svg>
-  <div><div class="lbl">Repos</div><div class="timer-value" id="timerValue">2:00</div></div>
+  <button class="timer-open" aria-label="Agrandir le chrono" onclick="openRest()">
+    <svg class="ring" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="23"/><circle class="ring-fg" id="timerRing" pathLength="1" cx="27" cy="27" r="23"/></svg>
+    <span><span class="lbl">Repos</span><span class="timer-value" id="timerValue">2:00</span></span>
+  </button>
   <button class="btn btn-danger" onclick="stopTimer()">Stop</button>
+</div>
+
+<!-- CHRONO EN GRAND -->
+<div class="rest" id="rest" role="dialog" aria-modal="true" aria-label="Repos">
+  <div class="rest-lvl"><svg class="rest-wave" viewBox="0 0 800 22" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22V11Q50 -1 100 11Q150 23 200 11Q250 -1 300 11Q350 23 400 11Q450 -1 500 11Q550 23 600 11Q650 -1 700 11Q750 23 800 11V22Z"/></svg></div>
+  <div class="rest-txt"><div class="rest-num" role="timer"></div><div class="rest-next"></div></div>
+  <div class="rest-cut" aria-hidden="true"><div class="rest-txt"><div class="rest-num"></div><div class="rest-next"></div></div></div>
+  <div class="rest-top"><button class="rest-btn" aria-label="Réduire le chrono" onclick="shrinkRest()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button></div>
+  <div class="rest-acts">
+    <button class="rest-btn" aria-label="Enlever 15 secondes" onclick="addRest(-REST_STEP)">−15 s</button>
+    <button class="rest-btn main" onclick="stopTimer()">Passer</button>
+    <button class="rest-btn" aria-label="Ajouter 15 secondes" onclick="addRest(REST_STEP)">+15 s</button>
+  </div>
 </div>
 
 <div class="modal-overlay" id="deleteModal">
@@ -184,6 +240,8 @@
 
 <script src="assets/figures.js?v=1"></script>
 <script src="assets/progress.js?v=1"></script>
+<script src="assets/home.js?v=1"></script>
+<script src="assets/rest.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -247,7 +305,7 @@ const DEFAULT_SESSIONS={
 
 let SESSIONS=JSON.parse(localStorage.getItem(KEY_SESSIONS))||JSON.parse(JSON.stringify(DEFAULT_SESSIONS));
 let cur='UP',sd={},editMode=false,pendingDeleteId=null;
-let timerInterval=null,timerSel=120,timerSecs=120;
+let timerSel=120;
 let deloadActive=JSON.parse(localStorage.getItem(KEY_DELOAD)||'false');
 
 // ── HELPERS ──
@@ -319,8 +377,8 @@ function restoreDrafts(){
 }
 
 // ── PAGE NAV ──
-const PAGES=['workout','stats','settings'];
-function setColor(){document.body.dataset.c=document.body.dataset.page==='workout'?SESSIONS[cur].type:'stats';}
+const PAGES=['home','workout','stats','settings'];
+function setColor(){const p=document.body.dataset.page;document.body.dataset.c=p==='workout'?SESSIONS[cur].type:p==='home'?homeColor():'stats';}
 function switchPage(p){
   if(document.body.dataset.page===p){window.scrollTo({top:0,behavior:calm.matches?'auto':'smooth'});return;}
   document.body.dataset.page=p;
@@ -332,6 +390,7 @@ function switchPage(p){
   setColor();
   document.querySelectorAll('.hero-img').forEach(im=>im.style.transform='');
   window.scrollTo(0,0);
+  if(p==='home'){renderHome();enter('homeContent');}
   if(p==='stats'){renderStats();countUp();enter('statsContent');}
   if(p==='settings'){renderSettings();enter('settingsContent');}
 }
@@ -355,8 +414,7 @@ function countUp(){
 }
 function fmt(v){return String(v).replace('.',',');}
 
-// ── TIMER ──
-let timerTotal=120;
+// ── TIMER ── (le chrono lui-même est dans rest.js)
 function mmss(t){return `${Math.floor(t/60)}:${(t%60).toString().padStart(2,'0')}`;}
 function presetButtons(sel,fn){
   return [[60,'1 min'],[90,'1:30'],[120,'2 min'],[150,'2:30'],[180,'3 min'],[240,'4 min']]
@@ -365,20 +423,7 @@ function presetButtons(sel,fn){
 function openTimerModal(){document.getElementById('timerPresets').innerHTML=presetButtons(timerSel,'setPreset');document.getElementById('timerModal').classList.add('open');updateTimerModalVal();}
 function setPreset(s,btn){timerSel=s;document.querySelectorAll('#timerPresets .preset').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');updateTimerModalVal();}
 function updateTimerModalVal(){document.getElementById('timerModalVal').textContent=mmss(timerSel);}
-function startTimer(){closeModal('timerModal');runTimer();}
-function runTimer(){
-  timerSecs=timerTotal=timerSel;
-  if(timerInterval)clearInterval(timerInterval);
-  document.getElementById('timerBanner').classList.add('visible');
-  tick();timerInterval=setInterval(tick,1000);
-}
-function tick(){updateTimerDisplay();if(timerSecs<=0){stopTimer();navigator.vibrate?.([120,80,120]);showToast('Repos terminé, go !');}else timerSecs--;}
-function stopTimer(){if(timerInterval){clearInterval(timerInterval);timerInterval=null;}document.getElementById('timerBanner').classList.remove('visible');}
-function updateTimerDisplay(){
-  document.getElementById('timerValue').textContent=mmss(timerSecs);
-  document.getElementById('timerRing').style.strokeDashoffset=1-timerSecs/timerTotal;
-  document.getElementById('timerBanner').classList.toggle('soon',timerSecs<=5);
-}
+function startTimer(){closeModal('timerModal');restFrom=null;runTimer();}
 
 // ── SESSION ──
 function switchSession(k){
@@ -419,7 +464,11 @@ function toggleSet(exId,i){
   document.getElementById(`btn-${exId}-${i}`)?.setAttribute('aria-pressed',set.done);
   updateProgress();
   saveDraft();
-  if(set.done){navigator.vibrate?.(12);runTimer();}
+  if(!set.done)return;
+  navigator.vibrate?.(12);
+  restFrom=exId;
+  if(nextSet())runTimer(document.getElementById(`btn-${exId}-${i}`));
+  else{stopTimer();showToast('Dernière série faite, enregistre ta séance');}
 }
 function updateProgress(){
   const s=SESSIONS[cur],bar=document.getElementById('pBar');let total=0,done=0;
@@ -500,7 +549,7 @@ function openParty(r,before){
 function closeParty(){
   document.getElementById('party').classList.remove('open');
   document.getElementById('confetti').innerHTML='';
-  window.scrollTo(0,0);
+  switchPage('home');
 }
 
 // ── COURBE PAR EXERCICE ──
@@ -963,6 +1012,7 @@ function confirmImport(){
   document.getElementById('streakNum').textContent=getStreak();
   endWelcome();
   renderWorkout();
+  renderHome();
   renderSettings();
   showToast('Sauvegarde importée');
 }
@@ -978,6 +1028,7 @@ function confirmReset(){
   weekShift=null;
   localStorage.removeItem(KEY_DELOAD);
   localStorage.removeItem(KEY_DRAFT);
+  stopTimer();
   justSaved=null;
   deloadActive=false;
   sd={};
@@ -987,6 +1038,7 @@ function confirmReset(){
   showToast('Données réinitialisées','trash');
   renderSettings();
   renderWorkout();
+  renderHome();
 }
 
 // ── APPLI INSTALLÉE ──
@@ -1050,14 +1102,17 @@ addEventListener('scroll',()=>{
 // ── INIT ──
 function init(){
   const now=new Date();
-  document.getElementById('dateDisplay').textContent=now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  document.getElementById('dateDisplay').textContent=document.getElementById('homeDate').textContent=now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
   document.getElementById('streakNum').textContent=getStreak();
-  const dayMap={1:'UP',2:'LO',4:'PU',5:'PL',6:'LE'};
-  cur=dayMap[now.getDay()]||'UP';
+  cur=WEEK_PLAN[now.getDay()]||'UP';
   timerSel=parseInt(localStorage.getItem(KEY_TIMER)||'120');
   Object.keys(SESSIONS).forEach(k=>initSD(k));
   restoreDrafts();
-  updateTabs();renderWorkout();enter('mainContent');
+  updateTabs();renderWorkout();renderHome();
+  // Une séance commencée se rouvre directement, sinon l'appli arrive sur l'accueil
+  if(freshDraft()){switchPage('workout');enter('mainContent');}
+  else runIntro(()=>{document.getElementById('page-home').classList.add('home-in');enter('homeContent');});
+  restoreRest();
   openWelcome();
 }
 
