@@ -373,6 +373,7 @@ canvas.graph{width:100%;height:90px;display:block;}
 const ICONS={'Bench Press':'🏋️','Diverging Seated Row':'🔁','Overhead Press':'⬆️','Lat Pulldown':'⬇️','Curl Haltères':'💪','Triceps Pushdown':'📉','Squat':'🦵','Leg Curl Couché':'🔃','Leg Press':'🦿','Calf Raises':'🦶','Incline Bench Haltères':'📐','Cable Fly':'🦋','Lateral Raises':'🔝','Skull Crushers':'💀','Triceps Overhead Cable':'📏','Machine Row':'🤖','Cable Row':'🔀','Face Pull':'🎯','Curl EZ Bar':'💪','Curl Marteau':'🔨','Hack Squat':'🏗️','Leg Extension':'📐'};
 
 const KEY_SESSIONS='li_s_v4',KEY_HIST='li_hist',KEY_BW='li_bw',KEY_TIMER='li_timer',KEY_DELOAD='li_deload';
+const KEY_DRAFT='li_draft',DRAFT_MAX_AGE=6*24*3600*1000,DRAFT_REOPEN_AGE=12*3600*1000;
 
 const DEFAULT_SESSIONS={
   UP:{name:'Upper',type:'upper',exercises:[
@@ -449,6 +450,36 @@ function initSD(k){
   });
 }
 
+// ── DRAFT (séance en cours, gardée jusqu'à l'enregistrement) ──
+let justSaved=null;
+function getDrafts(){try{return JSON.parse(localStorage.getItem(KEY_DRAFT))||{};}catch(e){return {};}}
+function saveDraft(){
+  justSaved=null;
+  const drafts=getDrafts(),exos={};
+  SESSIONS[cur].exercises.forEach(ex=>{
+    const d=sd[cur][ex.id];
+    if(d.note||d.sets.some(s=>s.w||s.r||s.done))exos[ex.id]=d;
+  });
+  if(Object.keys(exos).length)drafts[cur]={at:Date.now(),exos};else delete drafts[cur];
+  try{localStorage.setItem(KEY_DRAFT,JSON.stringify(drafts));}catch(e){console.warn('Brouillon non sauvegardé',e);}
+}
+// Un brouillon plus vieux que DRAFT_MAX_AGE est ignoré : il ne doit pas se mélanger à la séance de la semaine suivante.
+function restoreDrafts(){
+  const drafts=getDrafts();
+  let latest=null;
+  Object.keys(SESSIONS).forEach(k=>{
+    const draft=drafts[k];
+    if(!draft||!draft.exos||!(Date.now()-draft.at<DRAFT_MAX_AGE))return;
+    SESSIONS[k].exercises.forEach(ex=>{
+      const d=draft.exos[ex.id];
+      if(!d||!Array.isArray(d.sets))return;
+      sd[k][ex.id]={sets:Array.from({length:ex.sets},(_,i)=>d.sets[i]||{w:'',r:'',done:false}),note:d.note||'',open:!!d.open};
+    });
+    if(!latest||draft.at>drafts[latest].at)latest=k;
+  });
+  if(latest&&Date.now()-drafts[latest].at<DRAFT_REOPEN_AGE)cur=latest;
+}
+
 // ── PAGE NAV ──
 function switchPage(p){
   document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
@@ -489,6 +520,7 @@ function toggleSet(exId,i){
   const btn=document.getElementById(`btn-${exId}-${i}`);
   if(btn)btn.textContent=sd[cur][exId].sets[i].done?'✓':'';
   updateProgress();
+  saveDraft();
   if(sd[cur][exId].sets[i].done){timerSecs=timerSel;if(timerInterval)clearInterval(timerInterval);document.getElementById('timerBanner').classList.add('visible');tick();timerInterval=setInterval(tick,1000);}
 }
 function updateProgress(){
@@ -499,12 +531,12 @@ function updateProgress(){
   const pEl=document.getElementById('pPct');if(pEl)pEl.textContent=pct+'%';
 }
 function updateExName(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.name=v;saveSessions();}}
-function updateExSets(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){const n=parseInt(v)||3;ex.sets=n;sd[cur][id].sets=Array.from({length:n},(_,i)=>sd[cur][id].sets[i]||{w:'',r:'',done:false});saveSessions();}}
+function updateExSets(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){const n=parseInt(v)||3;ex.sets=n;sd[cur][id].sets=Array.from({length:n},(_,i)=>sd[cur][id].sets[i]||{w:'',r:'',done:false});saveSessions();saveDraft();}}
 function updateExReps(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.reps=v;saveSessions();}}
 function updateExMuscles(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.muscles=v;saveSessions();}}
 function askDelete(id,name){pendingDeleteId=id;document.getElementById('deleteModalSub').textContent=`"${name}" sera supprimé.`;document.getElementById('deleteModal').classList.add('open');}
 function closeModal(id){if(id==='deleteModal')pendingDeleteId=null;document.getElementById(id).classList.remove('open');}
-function confirmDelete(){if(!pendingDeleteId)return;SESSIONS[cur].exercises=SESSIONS[cur].exercises.filter(e=>e.id!==pendingDeleteId);delete sd[cur][pendingDeleteId];saveSessions();closeModal('deleteModal');renderWorkout();showToast('🗑️ Supprimé');}
+function confirmDelete(){if(!pendingDeleteId)return;SESSIONS[cur].exercises=SESSIONS[cur].exercises.filter(e=>e.id!==pendingDeleteId);delete sd[cur][pendingDeleteId];saveSessions();saveDraft();closeModal('deleteModal');renderWorkout();showToast('🗑️ Supprimé');}
 function addExercise(){
   const name=document.getElementById('newExName').value.trim();
   if(!name){showToast('⚠️ Entre un nom');return;}
@@ -523,16 +555,20 @@ function saveSession(){
   if(editMode){showToast('⚠️ Quitte le mode édition d\'abord');return;}
   const s=SESSIONS[cur];
   const history=getAllHist();
-  const date=new Date().toISOString();
+  const date=new Date(getDrafts()[cur]?.at||Date.now()).toISOString();
+  const savedIds=[];
   let saved=0;
   s.exercises.forEach(ex=>{
     const d=sd[cur][ex.id];
     const cs=d.sets.filter(s=>s.w||s.r);
-    if(cs.length){history.push({exId:ex.id,sessionKey:cur,date,sets:cs.map(s=>({w:s.w,r:s.r})),note:d.note});saved++;}
+    if(cs.length){history.push({exId:ex.id,sessionKey:cur,date,sets:cs.map(s=>({w:s.w,r:s.r})),note:d.note});savedIds.push(ex.id);saved++;}
   });
   localStorage.setItem(KEY_HIST,JSON.stringify(history));
   document.getElementById('streakNum').textContent=getStreak();
+  if(!saved&&justSaved===cur){showToast('✅ Séance déjà enregistrée');return;}
   showToast(saved?'✅ Séance enregistrée !':'⚠️ Rentre tes données d\'abord');
+  // La saisie enregistrée est vidée : un second appui ne peut plus l'ajouter une deuxième fois.
+  if(saved){savedIds.forEach(id=>delete sd[cur][id]);initSD(cur);saveDraft();justSaved=cur;}
   if(saved)renderWorkout();
 }
 
@@ -606,12 +642,12 @@ function renderWorkout(){
       sets.forEach((set,i)=>{
         html+=`<div class="set-row${set.done?' done':''}" id="row-${ex.id}-${i}">
           <div class="set-num">${i+1}</div>
-          <input class="set-inp" type="number" inputmode="decimal" placeholder="${last&&last.sets[i]?last.sets[i].w:'—'}" value="${set.w}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].w=this.value">
-          <input class="set-inp" type="number" inputmode="numeric" placeholder="${last&&last.sets[i]?last.sets[i].r:'—'}" value="${set.r}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].r=this.value">
+          <input class="set-inp" type="number" inputmode="decimal" placeholder="${last&&last.sets[i]?last.sets[i].w:'—'}" value="${set.w}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].w=this.value;saveDraft()">
+          <input class="set-inp" type="number" inputmode="numeric" placeholder="${last&&last.sets[i]?last.sets[i].r:'—'}" value="${set.r}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].r=this.value;saveDraft()">
           <div class="check-btn" id="btn-${ex.id}-${i}" onclick="toggleSet('${ex.id}',${i})">${set.done?'✓':''}</div>
         </div>`;
       });
-      html+=`<textarea class="note-inp" rows="1" placeholder="Note…" oninput="sd['${cur}']['${ex.id}'].note=this.value">${d.note}</textarea></div>`;
+      html+=`<textarea class="note-inp" rows="1" placeholder="Note…" oninput="sd['${cur}']['${ex.id}'].note=this.value;saveDraft()">${d.note}</textarea></div>`;
     }
     html+=`</div>`;
   });
@@ -1012,6 +1048,7 @@ function init(){
   cur=dayMap[now.getDay()]||'UP';
   timerSel=parseInt(localStorage.getItem(KEY_TIMER)||'120');
   Object.keys(SESSIONS).forEach(k=>initSD(k));
+  restoreDrafts();
   updateTabs();renderWorkout();
 }
 
