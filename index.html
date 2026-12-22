@@ -906,7 +906,8 @@ function parseBackup(text){
   Object.keys(SESSIONS).forEach(k=>sessions[k].exercises.forEach(ex=>
     check(ex&&isId(ex.id)&&Number.isInteger(ex.sets)&&ex.sets<=100&&['name','reps','muscles'].every(f=>typeof ex[f]==='string'))));
   check(Array.isArray(hist)&&hist.every(e=>e&&isId(e.exId)&&isId(e.sessionKey)&&isDate(e.date)
-    &&(e.note===undefined||typeof e.note==='string')    &&Array.isArray(e.sets)&&e.sets.every(s=>s&&isNum(s.w)&&isNum(s.r))));
+    &&(e.note===undefined||typeof e.note==='string')
+    &&Array.isArray(e.sets)&&e.sets.every(s=>s&&isNum(s.w)&&isNum(s.r))));
   check(Array.isArray(bw)&&bw.every(p=>p&&isDate(p.date)&&typeof p.w==='number'));
   check(Number.isInteger(timer)&&timer>0&&typeof deload==='boolean');
   return b.data;
