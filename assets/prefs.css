@@ -1,0 +1,40 @@
+/* ── COULEUR DE L'APPLI ── (la teinte des images citron suit avec --shift) */
+[data-accent=citron]{--done:#c8ff00;--stats:#c8ff00;}
+[data-accent=or]{--done:#ffcf2e;--stats:#ffcf2e;--shift:hue-rotate(-32deg);}
+[data-accent=glace]{--done:#3fe3ff;--stats:#3fe3ff;--shift:hue-rotate(115deg);}
+[data-accent=violet]{--done:#a894ff;--stats:#a894ff;--shift:hue-rotate(185deg);}
+[data-accent=rose]{--done:#ff7ac0;--stats:#ff7ac0;--shift:hue-rotate(255deg);}
+[data-accent=blanc]{--done:#f1f1f5;--stats:#f1f1f5;--shift:grayscale(1);}
+img[src*="stats.webp"]{filter:var(--shift,none);}
+::view-transition-old(root){animation:none;}
+::view-transition-new(root){animation:spread .7s cubic-bezier(.4,0,.2,1);}
+@keyframes spread{from{clip-path:circle(0 at var(--vx) var(--vy))}to{clip-path:circle(150vmax at var(--vx) var(--vy))}}
+#homeHello{overflow-wrap:anywhere;}
+
+/* ── RÉGLAGES ── */
+#prefName{margin:7px 0 20px;}
+.swatches{display:grid;grid-template-columns:repeat(6,1fr);margin-top:12px;}
+.swatch{display:grid;justify-items:center;gap:8px;font-size:12px;font-weight:650;color:var(--muted);}
+.swatch i{width:44px;height:44px;border-radius:50%;background:var(--done);color:var(--ink);display:grid;place-items:center;font-size:22px;transition:transform .35s var(--spring);}
+.swatch:active i{transform:scale(.88);}
+.swatch svg{stroke-width:3;transform:scale(0);transition:transform .35s var(--spring);}
+.swatch.sel{color:var(--text);}
+.swatch.sel svg{transform:none;}
+.lbl.sub{margin:20px 6px 9px;}
+.switch{width:100%;text-align:left;padding:13px 14px 13px 16px;}
+.switch>i{width:54px;height:32px;border-radius:16px;background:var(--surface3);flex:none;position:relative;transition:background .3s;}
+.switch>i::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:var(--text);transition:transform .4s var(--spring),background .3s;}
+.switch[aria-checked=true]>i{background:var(--c);}
+.switch[aria-checked=true]>i::after{transform:translateX(22px);background:var(--ink);}
+
+/* ── SAISIE RAPIDE ── */
+.bump-row{display:grid;grid-template-columns:30px 1fr 1fr 50px;gap:8px;padding-bottom:14px;}
+.bump-row>div{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.bump-row>:first-child{grid-column:2;}
+.bump{height:44px;border-radius:13px;background:var(--tint);color:var(--c);font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;transition:transform .2s var(--out);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
+.bump:active{transform:scale(.9);}
+.ex-rest{width:100%;min-height:48px;padding:0 14px;margin:4px 0 8px;border-radius:15px;background:var(--surface2);display:flex;align-items:center;gap:9px;font-weight:650;}
+.ex-rest svg{font-size:20px;color:var(--c);}
+.ex-rest b{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums;}
+.preset.wide{width:100%;margin-bottom:9px;}
+@media (max-width:350px){.bump{font-size:13px;letter-spacing:-.3px;}}
