@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="assets/progress.css?v=1">
 <link rel="stylesheet" href="assets/home.css?v=2">
 <link rel="stylesheet" href="assets/rest.css?v=1">
+<link rel="stylesheet" href="assets/program.css?v=1">
 </head>
 <body data-page="home" data-c="upper">
 
@@ -62,11 +63,11 @@
 <div class="page" id="page-workout">
   <div class="hero">
     <div class="hero-img" id="heroImg">
-      <img data-k="UP" src="assets/upper.webp" alt="">
-      <img data-k="LO" src="assets/lower.webp" alt="">
-      <img data-k="PU" src="assets/push.webp" alt="">
-      <img data-k="PL" src="assets/pull.webp" alt="">
-      <img data-k="LE" src="assets/legs.webp" alt="">
+      <img data-t="upper" src="assets/upper.webp" alt="">
+      <img data-t="lower" src="assets/lower.webp" alt="">
+      <img data-t="push" src="assets/push.webp" alt="">
+      <img data-t="pull" src="assets/pull.webp" alt="">
+      <img data-t="legs" src="assets/legs.webp" alt="">
     </div>
     <div class="top">
       <div>
@@ -86,11 +87,6 @@
   </div>
   <div class="tabs-wrap">
     <div class="tabs" id="tabs"><div class="tab-ind"></div>
-      <button class="tab" id="tab-UP" onclick="switchSession('UP')"><b>Upper</b><span></span></button>
-      <button class="tab" id="tab-LO" onclick="switchSession('LO')"><b>Lower</b><span></span></button>
-      <button class="tab" id="tab-PU" onclick="switchSession('PU')"><b>Push</b><span></span></button>
-      <button class="tab" id="tab-PL" onclick="switchSession('PL')"><b>Pull</b><span></span></button>
-      <button class="tab" id="tab-LE" onclick="switchSession('LE')"><b>Legs</b><span></span></button>
     </div>
   </div>
   <div class="content" id="mainContent"></div>
@@ -115,7 +111,7 @@
   <div class="hero small">
     <div class="hero-img"><img class="on" src="assets/stats.webp" alt=""></div>
     <div></div>
-    <div class="hero-text"><h1 class="hero-title">Réglages</h1><div class="hero-sub">Minuteur, sauvegarde et données</div></div>
+    <div class="hero-text"><h1 class="hero-title">Réglages</h1><div class="hero-sub">Programme, minuteur, sauvegarde et données</div></div>
   </div>
   <div class="content" id="settingsContent"></div>
 </div>
@@ -147,6 +143,20 @@
     <button class="rest-btn" aria-label="Enlever 15 secondes" onclick="addRest(-REST_STEP)">−15 s</button>
     <button class="rest-btn main" onclick="stopTimer()">Passer</button>
     <button class="rest-btn" aria-label="Ajouter 15 secondes" onclick="addRest(REST_STEP)">+15 s</button>
+  </div>
+</div>
+
+<!-- CHOIX ET CRÉATION DU PROGRAMME -->
+<div class="setup" id="setup" role="dialog" aria-modal="true" aria-label="Programme"></div>
+
+<div class="modal-overlay" id="quitModal">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <h2>Quitter sans enregistrer ?</h2>
+    <p>Tes changements sur ce programme seront perdus.</p>
+    <div class="stack">
+      <button class="btn btn-main" onclick="closeModal('quitModal')">Continuer à modifier</button>
+      <button class="btn btn-danger" onclick="suBack(true)">Quitter</button>
+    </div>
   </div>
 </div>
 
@@ -186,7 +196,7 @@
 <div class="modal-overlay" id="resetModal">
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>Réinitialiser les données ?</h2>
-    <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Tes exercices et le réglage du minuteur sont conservés.</p>
+    <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Ton programme, tes exercices et le réglage du minuteur sont conservés.</p>
     <div class="stack">
       <button class="btn btn-danger" onclick="confirmReset()">Tout effacer</button>
       <button class="btn btn-soft" onclick="closeModal('resetModal')">Annuler</button>
@@ -238,10 +248,11 @@
 
 <div class="toast" id="toast" role="status"></div>
 
-<script src="assets/figures.js?v=1"></script>
-<script src="assets/progress.js?v=1"></script>
-<script src="assets/home.js?v=2"></script>
+<script src="assets/figures.js?v=2"></script>
+<script src="assets/progress.js?v=2"></script>
+<script src="assets/home.js?v=3"></script>
 <script src="assets/rest.js?v=1"></script>
+<script src="assets/program.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -373,7 +384,7 @@ function restoreDrafts(){
     });
     if(!latest||draft.at>drafts[latest].at)latest=k;
   });
-  if(latest&&Date.now()-drafts[latest].at<DRAFT_REOPEN_AGE)cur=latest;
+  if(latest&&sessionKeys().includes(latest)&&Date.now()-drafts[latest].at<DRAFT_REOPEN_AGE)cur=latest;
 }
 
 // ── PAGE NAV ──
@@ -435,11 +446,17 @@ function switchSession(k){
   const t=document.getElementById('heroText');
   t.classList.remove('swap');void t.offsetWidth;t.classList.add('swap');
 }
+function renderTabs(){
+  const keys=sessionKeys(),el=document.getElementById('tabs');
+  el.style.setProperty('--count',keys.length);
+  el.innerHTML='<div class="tab-ind"></div>'+keys.map(k=>`<button class="tab" id="tab-${k}" onclick="switchSession('${k}')"><b>${esc(SESSIONS[k].name)}</b><span></span></button>`).join('');
+}
 function updateTabs(){
-  const keys=Object.keys(DEFAULT_SESSIONS);
+  const keys=sessionKeys(),wrap=document.querySelector('.tabs-wrap'),tab=document.getElementById('tab-'+cur);
   keys.forEach(k=>document.getElementById('tab-'+k).classList.toggle('active',k===cur));
   document.getElementById('tabs').style.setProperty('--i',keys.indexOf(cur));
-  document.querySelectorAll('#heroImg img').forEach(im=>im.classList.toggle('on',im.dataset.k===cur));
+  document.querySelectorAll('#heroImg img').forEach(im=>im.classList.toggle('on',im.dataset.t===SESSIONS[cur].type));
+  wrap.scrollLeft=tab.offsetLeft-(wrap.clientWidth-tab.offsetWidth)/2;
   setColor();
 }
 function toggleEditMode(){editMode=!editMode;document.getElementById('editToggle').classList.toggle('active',editMode);renderWorkout();enter('mainContent');}
@@ -483,10 +500,10 @@ function updateProgress(){
   document.getElementById('pPct').textContent=(total>0?Math.round((done/total)*100):0)+'%';
   updatePlanLabels();
 }
-function updateExName(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.name=v;saveSessions();}}
+function updateExName(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){allExercises().filter(e=>e.id===id).forEach(e=>e.name=v);saveSessions();}}
 function updateExSets(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){const n=parseInt(v)||3;ex.sets=n;sd[cur][id].sets=Array.from({length:n},(_,i)=>sd[cur][id].sets[i]||{w:'',r:'',done:false});saveSessions();saveDraft();}}
 function updateExReps(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.reps=v;saveSessions();}}
-function updateExMuscles(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.muscles=v;saveSessions();}}
+function updateExMuscles(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){allExercises().filter(e=>e.id===id).forEach(e=>e.muscles=v);saveSessions();}}
 function askDelete(id,name){pendingDeleteId=id;document.getElementById('deleteModalSub').textContent=`"${name}" sera supprimé.`;document.getElementById('deleteModal').classList.add('open');}
 function closeModal(id){if(id==='deleteModal')pendingDeleteId=null;document.getElementById(id).classList.remove('open');}
 function confirmDelete(){if(!pendingDeleteId)return;SESSIONS[cur].exercises=SESSIONS[cur].exercises.filter(e=>e.id!==pendingDeleteId);delete sd[cur][pendingDeleteId];saveSessions();saveDraft();closeModal('deleteModal');renderWorkout();showToast('Exercice supprimé','trash');}
@@ -496,7 +513,7 @@ function addExercise(){
   const sets=parseInt(document.getElementById('newExSets').value)||3;
   const reps=document.getElementById('newExReps').value.trim()||'8-12';
   const muscles=document.getElementById('newExMuscles').value.trim()||'—';
-  const id='c_'+Date.now();
+  const id=exIdFor(name,SESSIONS,SESSIONS[cur].exercises);
   SESSIONS[cur].exercises.push({id,name,sets,reps,muscles});
   sd[cur][id]={sets:Array.from({length:sets},()=>({w:'',r:'',done:false})),note:'',open:false};
   saveSessions();
@@ -519,7 +536,7 @@ function saveSession(){
       recap.exos++;recap.sets+=cs.length;
       cs.forEach(s=>recap.kg+=(parseFloat(s.w)||0)*(parseFloat(s.r)||0));
       if(best&&top>best)recap.records++;
-      history.push({exId:ex.id,sessionKey:cur,date,sets:cs.map(s=>({w:s.w,r:s.r})),note:d.note});savedIds.push(ex.id);saved++;
+      history.push({exId:ex.id,name:ex.name,sessionKey:cur,date,sets:cs.map(s=>({w:s.w,r:s.r})),note:d.note});savedIds.push(ex.id);saved++;
     }
   });
   localStorage.setItem(KEY_HIST,JSON.stringify(history));
@@ -728,13 +745,18 @@ function renderStats(){
     {id:'up1',name:'Bench Press'},{id:'lo1',name:'Squat'},
     {id:'pu1',name:'Overhead Press'},{id:'up2',name:'Diverging Seated Row'},
     {id:'le1',name:'Hack Squat'},{id:'pl1',name:'Machine Row'}
-  ].map(ex=>({...ex,rm:getExBest1RM(ex.id)}));
-  const topRM=Math.max(1,...keyExos.map(ex=>ex.rm||0));
+  ].map(ex=>allExercises().find(x=>x.id===ex.id)||ex);
+  // Les grands classiques s'ils sont au programme ou déjà faits, puis le premier exercice de chaque séance
+  const active=activeExercises();
+  const rmExos=[...keyExos.filter(ex=>active.some(x=>x.id===ex.id)||getHist(ex.id).length),
+    ...sessionKeys().map(k=>SESSIONS[k].exercises[0]).filter((ex,i,a)=>ex&&!keyExos.some(x=>x.id===ex.id)&&a.findIndex(x=>x?.id===ex.id)===i)
+  ].slice(0,6).map(ex=>({...ex,rm:getExBest1RM(ex.id)}));
+  const topRM=Math.max(1,...rmExos.map(ex=>ex.rm||0));
   html+=`<section class="sec">
     <h2>1RM estimé</h2>
-    <div class="rows">${keyExos.map(ex=>`<div class="row">
+    <div class="rows">${rmExos.map(ex=>`<div class="row">
       <div class="ex-thumb">${thumb(ex)}</div>
-      <div class="row-main">${ex.name}<div class="meter">${ex.rm?`<i style="width:${ex.rm/topRM*100}%"></i>`:''}</div></div>
+      <div class="row-main">${esc(ex.name)}<div class="meter">${ex.rm?`<i style="width:${ex.rm/topRM*100}%"></i>`:''}</div></div>
       <div class="row-val">${ex.rm?fmt(ex.rm)+' kg':'—'}</div>
     </div>`).join('')}</div>
     <div class="hint">Charge max sur une répétition, estimée avec la formule Epley.</div>
@@ -745,14 +767,17 @@ function renderStats(){
     <h2>Prêt à monter</h2>
     <div class="rows">`;
 
-  Object.values(SESSIONS).forEach(sess=>{
+  const ready=new Set();
+  sessionKeys().map(k=>SESSIONS[k]).forEach(sess=>{
     sess.exercises.forEach(ex=>{
+      if(ready.has(ex.id))return;
       const last=getLast(ex.id);
       if(!last||!last.sets.length)return;
       const repRange=ex.reps.split('-');
       const maxReps=parseInt(repRange[repRange.length-1])||12;
       const allAtMax=last.sets.every(s=>parseInt(s.r)>=maxReps);
       if(allAtMax){
+        ready.add(ex.id);
         const currW=parseFloat(last.sets[0].w)||0;
         const nextW=currW+2.5;
         html+=`<div class="row">
@@ -790,14 +815,14 @@ function renderStats(){
 
   Object.entries(byDate).sort((a,b)=>b[0].localeCompare(a[0])).forEach(([date,data],idx)=>{
     const formatted=new Date(date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
-    const sess=DEFAULT_SESSIONS[data.key];
+    const sess=SESSIONS[data.key];
     html+=`<div class="hist" data-c="${sess?sess.type:'stats'}">
       <button class="hist-head" aria-expanded="false" onclick="toggleHistEntry('he-${idx}',this)">
-        <span>${formatted}</span><span class="hist-tag">${sess?sess.name:esc(data.key)}</span><div class="chev">${icon('chev')}</div>
+        <span>${formatted}</span><span class="hist-tag">${esc(sess?sess.name:data.key)}</span><div class="chev">${icon('chev')}</div>
       </button>
       <div class="fold" id="he-${idx}"><div><div class="pad">`;
     data.entries.forEach(e=>{
-      const exName=Object.values(SESSIONS).flatMap(s=>s.exercises).find(ex=>ex.id===e.exId)?.name||e.exId;
+      const exName=Object.values(SESSIONS).flatMap(s=>s.exercises).find(ex=>ex.id===e.exId)?.name||e.name||e.exId;
       const chips=e.sets.map(s=>`<span class="chip">${esc(fmt(s.w||'?'))} kg × ${esc(s.r||'?')}</span>`).join('');
       html+=`<div class="hist-ex">${esc(exName)}</div><div class="chips">${chips}</div>${noteHtml(e.note)}`;
     });
@@ -861,6 +886,7 @@ function renderSettings(){
   timerSel=saved;
   document.getElementById('settingsContent').innerHTML=`
     ${installHtml()}
+    ${programHtml()}
     <section class="sec">
       <h2>Repos par défaut</h2>
       <div class="presets" style="margin:0">${presetButtons(saved,'saveTimerPref')}</div>
@@ -898,7 +924,7 @@ function plural(n,word){return `${n} ${word}${n>1?'s':''}`;}
 
 function buildBackup(){
   return{app:'LockIn',version:BACKUP_VERSION,exportedAt:new Date().toISOString(),data:{
-    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),goals:getGoals(),
+    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),goals:getGoals(),prog:prog(),
     timer:parseInt(localStorage.getItem(KEY_TIMER)||'120'),deload:deloadActive
   }};
 }
@@ -927,11 +953,19 @@ function parseBackup(text){
   const b=JSON.parse(text);
   check(b&&b.app==='LockIn'&&b.version===BACKUP_VERSION&&b.data);
   const{sessions,hist,bw,timer,deload}=b.data;
-  check(sessions&&Object.keys(SESSIONS).every(k=>Array.isArray(sessions[k]?.exercises)));
-  Object.keys(SESSIONS).forEach(k=>sessions[k].exercises.forEach(ex=>
+  check(sessions&&typeof sessions==='object'&&Object.keys(DEFAULT_SESSIONS).every(k=>sessions[k]));
+  Object.keys(sessions).forEach(k=>{
+    const s=sessions[k];
+    check(/^[A-Za-z]\w*$/.test(k)&&Array.isArray(s?.exercises));
+    s.name??=DEFAULT_SESSIONS[k]?.name;s.type??=DEFAULT_SESSIONS[k]?.type;
+    check(typeof s.name==='string'&&s.name.trim()&&TYPES.includes(s.type));
+  });
+  // Les sauvegardes d'avant le choix du programme n'ont pas ce champ
+  check(b.data.prog===undefined||validProg(b.data.prog,sessions));
+  Object.keys(sessions).forEach(k=>sessions[k].exercises.forEach(ex=>
     check(ex&&isId(ex.id)&&Number.isInteger(ex.sets)&&ex.sets<=100&&['name','reps','muscles'].every(f=>typeof ex[f]==='string'))));
   check(Array.isArray(hist)&&hist.every(e=>e&&isId(e.exId)&&isId(e.sessionKey)&&isDate(e.date)
-    &&(e.note===undefined||typeof e.note==='string')
+    &&(e.note===undefined||typeof e.note==='string')&&(e.name===undefined||typeof e.name==='string')
     &&Array.isArray(e.sets)&&e.sets.every(s=>s&&isNum(s.w)&&isNum(s.r))));
   check(Array.isArray(bw)&&bw.every(p=>p&&isDate(p.date)&&typeof p.w==='number'));
   // Les sauvegardes d'avant les objectifs n'ont pas ce champ
@@ -951,7 +985,7 @@ async function readImportFile(input){
   catch(err){showToast('Fichier de sauvegarde invalide','alert');return;}
   document.getElementById('importModalSub').textContent=
     `Elle contient ${plural(countDays(pendingImport.hist),'séance')}, ${plural(pendingImport.bw.length,'pesée')} et ${plural(pendingImport.goals.length,'objectif')}. `+
-    `Tes séances, pesées et objectifs actuels sont conservés, ce qui manque est ajouté. Les exercices et réglages de la sauvegarde remplacent les versions actuelles.`;
+    `Tes séances, pesées et objectifs actuels sont conservés, ce qui manque est ajouté. ${pendingImport.prog?'Le programme, les exercices':'Les exercices'} et les réglages de la sauvegarde remplacent les versions actuelles.`;
   document.getElementById('importModal').classList.add('open');
 }
 
@@ -965,14 +999,14 @@ function mergeEntries(current,imported,keyOf){
 
 function mergeSessions(imported){
   const customised=localStorage.getItem(KEY_SESSIONS)!==null;
-  const merged={};
-  Object.keys(SESSIONS).forEach(k=>{
+  const merged={...SESSIONS};
+  Object.keys(imported).forEach(k=>{
     const exercises=[...imported[k].exercises];
-    if(customised){
+    if(customised&&SESSIONS[k]){
       const known=new Set(exercises.map(ex=>ex.id));
       exercises.push(...SESSIONS[k].exercises.filter(ex=>!known.has(ex.id)));
     }
-    merged[k]={...SESSIONS[k],exercises};
+    merged[k]={name:imported[k].name,type:imported[k].type,exercises};
   });
   return merged;
 }
@@ -982,9 +1016,10 @@ function confirmImport(){
   if(!d)return;
   pendingImport=null;
   closeModal('importModal');
-  const sessions=mergeSessions(d.sessions);
+  const sessions=mergeSessions(d.sessions),program=d.prog||prog();
   const values={
     [KEY_SESSIONS]:JSON.stringify(sessions),
+    [KEY_PROG]:JSON.stringify(program),
     [KEY_HIST]:JSON.stringify(mergeEntries(getAllHist(),d.hist,e=>e.exId+'|'+e.date)),
     [KEY_BW]:JSON.stringify(mergeEntries(getBW(),d.bw,p=>p.date+'|'+p.w)),
     [KEY_GOALS]:JSON.stringify(mergeEntries(getGoals(),d.goals,g=>g.id)),
@@ -998,22 +1033,13 @@ function confirmImport(){
     showToast('Import impossible : stockage plein','alert');
     return;
   }
-  SESSIONS=sessions;
+  SESSIONS=sessions;PROG=program;
   deloadActive=d.deload;
   localStorage.removeItem(KEY_PICK);
-  // Match the open workout to the imported set counts without clearing what is already typed
-  Object.keys(SESSIONS).forEach(k=>{
-    initSD(k);
-    SESSIONS[k].exercises.forEach(ex=>{
-      const x=sd[k][ex.id];
-      x.sets=Array.from({length:ex.sets},(_,i)=>x.sets[i]||{w:'',r:'',done:false});
-    });
-  });
   document.getElementById('streakNum').textContent=getStreak();
   endWelcome();
-  renderWorkout();
-  renderHome();
-  renderSettings();
+  closeSetup();
+  refreshProgram();
   showToast('Sauvegarde importée');
 }
 
@@ -1025,6 +1051,8 @@ function confirmReset(){
   localStorage.removeItem(KEY_HIST);
   localStorage.removeItem(KEY_BW);
   localStorage.removeItem(KEY_GOALS);
+  prog().log=[{at:0,n:weekGoal()}];
+  localStorage.setItem(KEY_PROG,JSON.stringify(prog()));
   weekShift=null;
   localStorage.removeItem(KEY_DELOAD);
   localStorage.removeItem(KEY_DRAFT);
@@ -1113,14 +1141,16 @@ function init(){
   showDate();
   document.getElementById('streakNum').textContent=getStreak();
   cur=getPlan()[0].k;
+  const first=isFirstLaunch();
   timerSel=parseInt(localStorage.getItem(KEY_TIMER)||'120');
   Object.keys(SESSIONS).forEach(k=>initSD(k));
   restoreDrafts();
-  updateTabs();renderWorkout();renderHome();
+  renderTabs();updateTabs();renderWorkout();renderHome();
   // Une séance commencée se rouvre directement, sinon l'appli arrive sur l'accueil
   if(freshDraft()){switchPage('workout');enter('mainContent');}
   else runIntro(()=>{document.getElementById('page-home').classList.add('home-in');enter('homeContent');});
   restoreRest();
+  if(first)openSetup('ask',true);
   openWelcome();
 }
 
