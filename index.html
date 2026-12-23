@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="assets/program.css?v=1">
 <link rel="stylesheet" href="assets/prefs.css?v=1">
 <link rel="stylesheet" href="assets/photos.css?v=1">
+<link rel="stylesheet" href="assets/body.css?v=1">
 <script>
 // Avant le premier affichage, pour que l'intro soit déjà dans la bonne couleur
 try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_prefs')).accent;}catch(e){}
@@ -291,6 +292,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
 <script src="assets/program.js?v=1"></script>
 <script src="assets/prefs.js?v=1"></script>
 <script src="assets/photos.js?v=1"></script>
+<script src="assets/body.js?v=1" data-mesh="assets/body.bin?v=1" data-map="assets/muscles.png?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -770,7 +772,8 @@ function renderStats(){
     ${num(perSession,'exos par séance')}
   </div></section>`;
 
-  html+=`<section class="sec" id="weekSec">${weekHtml()}</section>
+  html+=`<section class="sec" id="bodySec">${bodyHtml()}</section>
+  <section class="sec" id="weekSec">${weekHtml()}</section>
   <section class="sec" id="goalSec">${goalsHtml()}</section>
   <section class="sec">${badgesHtml()}</section>`;
 
@@ -882,6 +885,7 @@ function renderStats(){
 
   document.getElementById('statsContent').innerHTML=html;
   renderPhotos();
+  mountBody();
 }
 
 function toggleHistEntry(id,btn){
