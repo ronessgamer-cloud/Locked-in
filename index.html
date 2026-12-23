@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="assets/rest.css?v=1">
 <link rel="stylesheet" href="assets/program.css?v=1">
 <link rel="stylesheet" href="assets/prefs.css?v=1">
+<link rel="stylesheet" href="assets/photos.css?v=1">
 <script>
 // Avant le premier affichage, pour que l'intro soit déjà dans la bonne couleur
 try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_prefs')).accent;}catch(e){}
@@ -201,7 +202,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
 <div class="modal-overlay" id="resetModal">
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>Réinitialiser les données ?</h2>
-    <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Ton prénom, ta couleur et tes réglages de séance reviennent à zéro. Ton programme, tes exercices et le repos par défaut sont conservés.</p>
+    <p>Ton historique de séances, tes notes, tes pesées, tes mensurations, tes photos, tes objectifs et ta saisie en cours seront effacés définitivement. Sans export, tes photos ne pourront pas être récupérées. Ton prénom, ta couleur et tes réglages de séance reviennent à zéro. Ton programme, tes exercices et le repos par défaut sont conservés.</p>
     <div class="stack">
       <button class="btn btn-danger" onclick="confirmReset()">Tout effacer</button>
       <button class="btn btn-soft" onclick="closeModal('resetModal')">Annuler</button>
@@ -245,6 +246,25 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
   </div>
 </div>
 
+<div class="modal-overlay" id="measModal">
+  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="measTitle">
+    <h2 id="measTitle">Tes mesures</h2>
+    <div id="measBody"></div>
+    <div class="stack">
+      <button class="btn btn-main" onclick="saveMeas()">Enregistrer</button>
+      <button class="btn btn-soft" onclick="closeModal('measModal')">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="photoModal">
+  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+    <h2 id="photoTitle"></h2>
+    <div id="photoBody"></div>
+    <div class="stack" id="photoActions"></div>
+  </div>
+</div>
+
 <!-- FIN DE SÉANCE -->
 <div class="party" id="party" role="dialog" aria-modal="true">
   <img id="partyImg" src="assets/upper.webp" alt="">
@@ -260,6 +280,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
 </div>
 
 <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="readImportFile(this)">
+<input type="file" id="photoFile" accept="image/*" style="display:none" onchange="readPhoto(this)">
 
 <div class="toast" id="toast" role="status"></div>
 
@@ -269,6 +290,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
 <script src="assets/rest.js?v=2"></script>
 <script src="assets/program.js?v=1"></script>
 <script src="assets/prefs.js?v=1"></script>
+<script src="assets/photos.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -281,6 +303,7 @@ const ICON={
   chev:'<path d="M6 9.5l6 6 6-6"/>',
   up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   share:'<path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v7h14v-7"/>',
   clock:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5"/>',
   load:'<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 14v6h14v-6"/>'
@@ -410,6 +433,7 @@ function setColor(){const p=document.body.dataset.page;document.body.dataset.c=p
 function switchPage(p){
   if(document.body.dataset.page===p){window.scrollTo({top:0,behavior:calm.matches?'auto':'smooth'});return;}
   document.body.dataset.page=p;
+  hidePhotos();
   PAGES.forEach(x=>{
     document.getElementById('page-'+x).classList.toggle('active',x===p);
     document.getElementById('nav-'+x).classList.toggle('active',x===p);
@@ -760,7 +784,9 @@ function renderStats(){
       </div>
       ${bwGraph(bwData)}
     </div>
-  </section>`;
+  </section>
+  <section class="sec" id="measSec">${measHtml()}</section>
+  <section class="sec" id="photoSec"></section>`;
 
   // 1RM
   const keyExos=[
@@ -855,6 +881,7 @@ function renderStats(){
   html+=`</div></section>`;
 
   document.getElementById('statsContent').innerHTML=html;
+  renderPhotos();
 }
 
 function toggleHistEntry(id,btn){
@@ -883,8 +910,8 @@ function toggleDeload(){
   showToast(deloadActive?'Décharge activée':'Décharge désactivée',deloadActive?'battery':'check');
 }
 
-function bwGraph(data){
-  if(data.length<2)return '<div class="empty">Ajoute au moins 2 pesées pour voir le graphique</div>';
+function bwGraph(data,unit='kg',word='pesée'){
+  if(data.length<2)return `<div class="empty">Ajoute au moins 2 ${word}s pour voir le graphique</div>`;
   const L=8,R=312,T=26,B=92,w=data.map(d=>d.w),min=Math.min(...w),max=Math.max(...w),n=w.length;
   const pts=w.map((v,i)=>[L+i/(n-1)*(R-L),max>min?B-(v-min)/(max-min)*(B-T):(T+B)/2]);
   const path=pts.map(([x,y],i)=>{
@@ -893,11 +920,11 @@ function bwGraph(data){
     return `C${m} ${pts[i-1][1].toFixed(1)} ${m} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
   }).join('');
   const [lx,ly]=pts[n-1],day=i=>curveDate(new Date(data[i].date).getTime());
-  return `<div class="curve" style="margin:0"><svg viewBox="0 0 320 120" role="img" aria-label="${n} pesées, de ${fmt(w[0])} à ${fmt(w[n-1])} kg">
+  return `<div class="curve" style="margin:0"><svg viewBox="0 0 320 120" role="img" aria-label="${n} ${word}s, de ${fmt(w[0])} à ${fmt(w[n-1])} ${unit}">
     <path class="curve-area" d="${path}L${R} 102L${L} 102Z" fill="var(--c)" fill-opacity=".14"/>
     <path class="curve-line" pathLength="1" d="${path}" fill="none" stroke="var(--c)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="${lx}" cy="${ly}" r="5" fill="var(--c)" stroke="var(--surface)" stroke-width="2"/>
-    <text x="${R}" y="14" text-anchor="end" style="font-size:13px;font-weight:800;fill:var(--text)">${fmt(w[n-1])} kg</text>
+    <text x="${R}" y="14" text-anchor="end" style="font-size:13px;font-weight:800;fill:var(--text)">${fmt(w[n-1])} ${unit}</text>
     <text x="${L}" y="117">${day(0)}</text><text x="${R}" y="117" text-anchor="end">${day(n-1)}</text>
   </svg></div>`;
 }
@@ -919,9 +946,10 @@ function renderSettings(){
       <h2>Sauvegarde</h2>
       <div class="stack">
         <button class="btn btn-main" onclick="exportData()">${icon('share')}Exporter mes données</button>
+        ${photoList.length?`<button class="btn btn-soft" onclick="exportPhotos()">${icon('share')}Exporter mes photos (${photoList.length})</button>`:''}
         <button class="btn btn-soft" onclick="pickImport()">${icon('load')}Importer une sauvegarde</button>
       </div>
-      <div class="hint">Tes données sont stockées uniquement dans ${INSTALLED?'cette appli':'ce navigateur'}. Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.</div>
+      <div class="hint">Tes données sont stockées uniquement dans ${INSTALLED?'cette appli':'ce navigateur'}. Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.${photoList.length?' Tes photos sont dans un fichier à part, car elles sont lourdes. Les deux fichiers se remettent avec «&nbsp;Importer une sauvegarde&nbsp;».':''}</div>
     </section>
     <section class="sec">
       <h2>Données</h2>
@@ -947,24 +975,30 @@ function plural(n,word){return `${n} ${word}${n>1?'s':''}`;}
 
 function buildBackup(){
   return{app:'LockIn',version:BACKUP_VERSION,exportedAt:new Date().toISOString(),data:{
-    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),goals:getGoals(),prog:prog(),
+    sessions:SESSIONS,hist:getAllHist(),bw:getBW(),meas:getMeas(),goals:getGoals(),prog:prog(),
     timer:parseInt(localStorage.getItem(KEY_TIMER)||'120'),deload:deloadActive,prefs
   }};
 }
 
-async function exportData(){
-  const file=new File([JSON.stringify(buildBackup(),null,2)],`lockin-sauvegarde-${new Date().toISOString().split('T')[0]}.json`,{type:'application/json'});
+function exportData(){
+  return shareFile(new File([JSON.stringify(buildBackup(),null,2)],`lockin-sauvegarde-${new Date().toISOString().split('T')[0]}.json`,{type:'application/json'}),'Sauvegarde exportée');
+}
+// blocked : appelé si le téléphone demande un nouvel appui avant d'ouvrir le partage
+async function shareFile(file,msg,blocked){
   // Phones: the share sheet, because downloads are unreliable in an app opened from the iOS home screen
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){
-    try{await navigator.share({files:[file]});showToast('Sauvegarde exportée');return;}
-    catch(err){if(err.name==='AbortError')return;}
+    try{await navigator.share({files:[file]});showToast(msg);return;}
+    catch(err){
+      if(err.name==='AbortError')return;
+      if(err.name==='NotAllowedError'&&blocked){blocked();return;}
+    }
   }
   const url=URL.createObjectURL(file);
   const a=document.createElement('a');
   a.href=url;a.download=file.name;
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
-  showToast('Sauvegarde exportée');
+  showToast(msg);
 }
 
 // Returns the backup's data, or throws if anything in it could break the app
@@ -991,6 +1025,9 @@ function parseBackup(text){
     &&(e.note===undefined||typeof e.note==='string')&&(e.name===undefined||typeof e.name==='string')
     &&Array.isArray(e.sets)&&e.sets.every(s=>s&&isNum(s.w)&&isNum(s.r))));
   check(Array.isArray(bw)&&bw.every(p=>p&&isDate(p.date)&&typeof p.w==='number'));
+  // Les sauvegardes d'avant les mensurations n'ont pas ce champ
+  const meas=b.data.meas??=[];
+  check(Array.isArray(meas)&&meas.every(validMeas));
   // Les sauvegardes d'avant les objectifs n'ont pas ce champ
   const goals=b.data.goals??=[];
   check(Array.isArray(goals)&&goals.every(g=>g&&isId(g.id)&&isId(g.exId)&&typeof g.name==='string'&&Number.isFinite(g.kg)&&g.kg>0&&isDate(g.date)));
@@ -1004,11 +1041,16 @@ async function readImportFile(input){
   const file=input.files[0];
   input.value='';
   if(!file)return;
-  try{pendingImport=parseBackup(await file.text());}
-  catch(err){showToast('Fichier de sauvegarde invalide','alert');return;}
+  let photos;
+  try{
+    const text=await file.text();
+    photos=parsePhotoFile(text);
+    if(!photos)pendingImport=parseBackup(text);
+  }catch(err){showToast('Fichier de sauvegarde invalide','alert');return;}
+  if(photos){importPhotos(photos).catch(()=>showToast('Import des photos impossible','alert'));return;}
   document.getElementById('importModalSub').textContent=
-    `Elle contient ${plural(countDays(pendingImport.hist),'séance')}, ${plural(pendingImport.bw.length,'pesée')} et ${plural(pendingImport.goals.length,'objectif')}. `+
-    `Tes séances, pesées et objectifs actuels sont conservés, ce qui manque est ajouté. ${pendingImport.prog?'Le programme, les exercices':'Les exercices'} et les réglages de la sauvegarde remplacent les versions actuelles.`;
+    `Elle contient ${plural(countDays(pendingImport.hist),'séance')}, ${plural(pendingImport.bw.length,'pesée')}, ${plural(pendingImport.meas.length,'mesure')} et ${plural(pendingImport.goals.length,'objectif')}. `+
+    `Tes séances, pesées, mesures et objectifs actuels sont conservés, ce qui manque est ajouté. ${pendingImport.prog?'Le programme, les exercices':'Les exercices'} et les réglages de la sauvegarde remplacent les versions actuelles.`;
   document.getElementById('importModal').classList.add('open');
 }
 
@@ -1045,6 +1087,7 @@ function confirmImport(){
     [KEY_PROG]:JSON.stringify(program),
     [KEY_HIST]:JSON.stringify(mergeEntries(getAllHist(),d.hist,e=>e.exId+'|'+e.date)),
     [KEY_BW]:JSON.stringify(mergeEntries(getBW(),d.bw,p=>p.date+'|'+p.w)),
+    [KEY_MEAS]:JSON.stringify(mergeEntries(getMeas(),d.meas,m=>m.date+'|'+m.k)),
     [KEY_GOALS]:JSON.stringify(mergeEntries(getGoals(),d.goals,g=>g.id)),
     [KEY_TIMER]:String(d.timer),
     [KEY_DELOAD]:JSON.stringify(d.deload)
@@ -1077,6 +1120,7 @@ function confirmReset(){
   localStorage.removeItem(KEY_HIST);
   localStorage.removeItem(KEY_BW);
   localStorage.removeItem(KEY_GOALS);
+  resetBody();
   prog().log=[{at:0,n:weekGoal()}];
   localStorage.setItem(KEY_PROG,JSON.stringify(prog()));
   weekShift=null;
@@ -1107,14 +1151,15 @@ const KEY_WELCOME='li_welcome';
 function installHtml(){
   if(INSTALLED||navigator.standalone!==false)return '';
   const step=(n,title,text)=>`<div style="display:flex;gap:13px"><div class="big" style="font-size:24px;width:20px;color:var(--c)">${n}</div><div style="flex:1"><strong>${title}</strong><div style="color:var(--mid);font-size:14px">${text}</div></div></div>`;
-  const hasData=getAllHist().length||getBW().length||localStorage.getItem(KEY_SESSIONS);
+  const hasData=getAllHist().length||getBW().length||getMeas().length||photoList.length||localStorage.getItem(KEY_SESSIONS);
   const draft=Object.keys(getDrafts()).length?' Enregistre d\'abord ta séance en cours, elle n\'est pas dans la sauvegarde.':'';
   const steps=[
     ['Ajoute l\'icône','Dans Safari, touche Partager (parfois rangé dans le menu de la page), puis «&nbsp;Sur l\'écran d\'accueil&nbsp;». Laisse «&nbsp;Ouvrir comme app web&nbsp;» activé et touche Ajouter.'],
     ['Ouvre LockIn depuis l\'icône',hasData?'Touche «&nbsp;Importer ma sauvegarde&nbsp;» et choisis le fichier. Fais-le avec du réseau, ensuite l\'appli marche sans.':'Fais-le une première fois avec du réseau, ensuite l\'appli marche sans.']
   ];
   if(hasData)steps.unshift(['Exporte tes données',`L'appli installée démarre vide, elle ne voit pas ce qui est dans Safari.${draft} Touche le bouton, puis «&nbsp;Enregistrer dans Fichiers&nbsp;».
-    <button class="btn btn-main" style="margin-top:10px" onclick="exportData()">${icon('share')}Exporter mes données</button>`]);
+    <button class="btn btn-main" style="margin-top:10px" onclick="exportData()">${icon('share')}Exporter mes données</button>${photoList.length?`
+    <button class="btn btn-soft" style="margin-top:9px" onclick="exportPhotos()">${icon('share')}Exporter mes photos</button>`:''}`]);
   return `<section class="sec"><h2>Installer sur ton iPhone</h2><div class="panel" style="display:grid;gap:18px">${steps.map((s,i)=>step(i+1,...s)).join('')}</div></section>`;
 }
 
@@ -1181,6 +1226,7 @@ function init(){
   restoreRest();
   if(first)openSetup('ask',true);
   openWelcome();
+  loadPhotos();
 }
 
 init();
