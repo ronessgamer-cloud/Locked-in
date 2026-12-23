@@ -17,6 +17,11 @@
 <link rel="stylesheet" href="assets/progress.css?v=1">
 <link rel="stylesheet" href="assets/home.css?v=2">
 <link rel="stylesheet" href="assets/rest.css?v=1">
+<link rel="stylesheet" href="assets/prefs.css?v=1">
+<script>
+// Avant le premier affichage, pour que l'intro soit déjà dans la bonne couleur
+try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_prefs')).accent;}catch(e){}
+</script>
 </head>
 <body data-page="home" data-c="upper">
 
@@ -26,8 +31,8 @@
     <path fill="#0b0b0d" fill-rule="evenodd" d="M-9000-9000H9000V9000H-9000ZM256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
     <circle class="intro-ring" r="190"/>
     <g class="intro-logo">
-      <g class="intro-bow"><path d="M182 262 160 158Q152 112 198 112H314Q360 112 352 158L330 262" transform="translate(-256 -293)" fill="none" stroke="#c8ff00" stroke-width="42" stroke-linejoin="round"/></g>
-      <path fill="#c8ff00" fill-rule="evenodd" d="M256 206c74 0 126 50 126 114 0 36-16 62-38 82-6 5-12 6-20 6H188c-8 0-14-1-20-6-22-20-38-46-38-82 0-64 52-114 126-114zM256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
+      <g class="intro-bow"><path d="M182 262 160 158Q152 112 198 112H314Q360 112 352 158L330 262" transform="translate(-256 -293)" fill="none" stroke="var(--done)" stroke-width="42" stroke-linejoin="round"/></g>
+      <path fill="var(--done)" fill-rule="evenodd" d="M256 206c74 0 126 50 126 114 0 36-16 62-38 82-6 5-12 6-20 6H188c-8 0-14-1-20-6-22-20-38-46-38-82 0-64 52-114 126-114zM256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
       <path class="intro-plug" fill="#0b0b0d" d="M256 262a31 31 0 0 1 17 57l9 41a7 7 0 0 1-7 8h-38a7 7 0 0 1-7-8l9-41a31 31 0 0 1 17-57z" transform="translate(-256 -293)"/>
     </g>
   </g></svg>
@@ -48,7 +53,7 @@
     <div class="hero-img"><img class="on" id="homeImg" src="assets/upper.webp" alt=""></div>
     <div class="top">
       <div>
-        <div class="brand-name">LockIn</div>
+        <div class="brand-name" id="homeHello">LockIn</div>
         <div class="brand-date" id="homeDate"></div>
       </div>
       <div class="glass streak"><span class="streak-num" id="homeStreak">0</span>séances</div>
@@ -115,7 +120,7 @@
   <div class="hero small">
     <div class="hero-img"><img class="on" src="assets/stats.webp" alt=""></div>
     <div></div>
-    <div class="hero-text"><h1 class="hero-title">Réglages</h1><div class="hero-sub">Minuteur, sauvegarde et données</div></div>
+    <div class="hero-text"><h1 class="hero-title">Réglages</h1><div class="hero-sub">Ton appli, tes séances, tes données</div></div>
   </div>
   <div class="content" id="settingsContent"></div>
 </div>
@@ -186,7 +191,7 @@
 <div class="modal-overlay" id="resetModal">
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>Réinitialiser les données ?</h2>
-    <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Tes exercices et le réglage du minuteur sont conservés.</p>
+    <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Ton prénom, ta couleur et tes réglages de séance reviennent à zéro. Tes exercices et le repos par défaut sont conservés.</p>
     <div class="stack">
       <button class="btn btn-danger" onclick="confirmReset()">Tout effacer</button>
       <button class="btn btn-soft" onclick="closeModal('resetModal')">Annuler</button>
@@ -202,6 +207,16 @@
       <button class="btn btn-main" onclick="startTimer()">Démarrer</button>
       <button class="btn btn-soft" onclick="closeModal('timerModal')">Annuler</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="exRestModal">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="exRestTitle">
+    <h2 id="exRestTitle">Repos de l'exercice</h2>
+    <p id="exRestSub"></p>
+    <div class="presets" id="exRestPresets"></div>
+    <button class="preset wide" id="exRestDef" onclick="setExRest(0)"></button>
+    <button class="btn btn-soft" onclick="closeModal('exRestModal')">Annuler</button>
   </div>
 </div>
 
@@ -241,7 +256,8 @@
 <script src="assets/figures.js?v=1"></script>
 <script src="assets/progress.js?v=1"></script>
 <script src="assets/home.js?v=2"></script>
-<script src="assets/rest.js?v=1"></script>
+<script src="assets/rest.js?v=2"></script>
+<script src="assets/prefs.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -255,6 +271,7 @@ const ICON={
   up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   share:'<path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v7h14v-7"/>',
+  clock:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5"/>',
   load:'<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 14v6h14v-6"/>'
 };
 function icon(n){return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;}
@@ -423,7 +440,7 @@ function presetButtons(sel,fn){
 function openTimerModal(){document.getElementById('timerPresets').innerHTML=presetButtons(timerSel,'setPreset');document.getElementById('timerModal').classList.add('open');updateTimerModalVal();}
 function setPreset(s,btn){timerSel=s;document.querySelectorAll('#timerPresets .preset').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');updateTimerModalVal();}
 function updateTimerModalVal(){document.getElementById('timerModalVal').textContent=mmss(timerSel);}
-function startTimer(){closeModal('timerModal');restFrom=null;runTimer();}
+function startTimer(){closeModal('timerModal');restFrom=null;armSound();runTimer();}
 
 // ── SESSION ──
 function switchSession(k){
@@ -458,17 +475,20 @@ function toggleEx(exId){
 function toggleSet(exId,i){
   const set=sd[cur][exId].sets[i];
   set.done=!set.done;
+  if(set.done)fillSet(exId,i);
   const row=document.getElementById(`row-${exId}-${i}`);
   row?.classList.toggle('done',set.done);
   row?.classList.toggle('pop',set.done);
   document.getElementById(`btn-${exId}-${i}`)?.setAttribute('aria-pressed',set.done);
   saveDraft();
   updateProgress();
+  showSteps(exId);
   if(!set.done)return;
   navigator.vibrate?.(12);
   restFrom=exId;
-  if(nextSet())runTimer(document.getElementById(`btn-${exId}-${i}`));
-  else{stopTimer();showToast('Dernière série faite, enregistre ta séance');}
+  if(!nextSet()){stopTimer();showToast('Dernière série faite, enregistre ta séance');return;}
+  if(prefs.auto){armSound();runTimer(document.getElementById(`btn-${exId}-${i}`),restFor(exId));}
+  chainFrom(exId);
 }
 function updateProgress(){
   const s=SESSIONS[cur],bar=document.getElementById('pBar');let total=0,done=0;
@@ -643,7 +663,7 @@ function renderWorkout(){
         const chips=last.sets.map(s=>`<span class="chip">${esc(fmt(s.w||'?'))} kg × ${esc(s.r||'?')}</span>`).join('');
         prevHtml=`<div class="prev-section"><div class="lbl">Dernière fois</div><div class="chips">${chips}</div>${noteHtml(last.note)}</div>`;
       }
-      const sets=deloadActive?d.sets.slice(0,setsToShow):d.sets;
+      const sets=deloadActive?d.sets.slice(0,setsToShow):d.sets,todo=sets.findIndex(s=>!s.done);
       html+=`
         <button class="ex-head" id="head-${ex.id}" aria-expanded="${d.open}" aria-controls="body-${ex.id}" onclick="toggleEx('${ex.id}')">
           <div class="ex-thumb">${thumb(ex)}<div class="ex-tick">${icon('check')}</div></div>
@@ -659,14 +679,16 @@ function renderWorkout(){
           <div class="sets-head lbl"><span></span><span>Poids (kg)</span><span>Reps</span><span></span></div>`;
 
       sets.forEach((set,i)=>{
+        const g=ghost(ex.id,i,last);
         html+=`<div class="set-row${set.done?' done':''}" id="row-${ex.id}-${i}">
           <div class="set-num">${i+1}</div>
-          <input class="set-inp" type="number" inputmode="decimal" aria-label="Poids série ${i+1}" placeholder="${last&&last.sets[i]?esc(last.sets[i].w):'—'}" value="${esc(set.w)}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].w=this.value;saveDraft()">
-          <input class="set-inp" type="number" inputmode="numeric" aria-label="Reps série ${i+1}" placeholder="${last&&last.sets[i]?esc(last.sets[i].r):'—'}" value="${esc(set.r)}" oninput="sd['${cur}']['${ex.id}'].sets[${i}].r=this.value;saveDraft()">
+          <input class="set-inp" type="number" inputmode="decimal" aria-label="Poids série ${i+1}" placeholder="${esc(fmt(g.w)||'—')}" value="${esc(set.w)}" onfocus="showSteps('${ex.id}',${i})" oninput="typeSet('${ex.id}',${i},'w',this.value)">
+          <input class="set-inp" type="number" inputmode="numeric" aria-label="Reps série ${i+1}" placeholder="${esc(g.r||'—')}" value="${esc(set.r)}" onfocus="showSteps('${ex.id}',${i})" oninput="typeSet('${ex.id}',${i},'r',this.value)">
           <button class="check-btn" id="btn-${ex.id}-${i}" aria-label="Valider la série ${i+1}" aria-pressed="${!!set.done}" onclick="toggleSet('${ex.id}',${i})">${icon('check')}</button>
-        </div>`;
+        </div>${bumpsHtml(ex.id,i,i===todo)}`;
       });
-      html+=`<textarea class="field" rows="1" placeholder="Ajouter une note" oninput="sd['${cur}']['${ex.id}'].note=this.value;saveDraft()">${esc(d.note)}</textarea>${renderCurve(ex.id)}</div></div></div>`;
+      html+=`<button class="ex-rest" onclick="openExRest('${ex.id}')">${icon('clock')}Repos de cet exercice<b id="restval-${ex.id}">${restLabel(ex.id)}</b></button>
+        <textarea class="field" rows="1" placeholder="Ajouter une note" oninput="sd['${cur}']['${ex.id}'].note=this.value;saveDraft()">${esc(d.note)}</textarea>${renderCurve(ex.id)}</div></div></div>`;
     }
     html+=`</div>`;
   });
@@ -754,7 +776,7 @@ function renderStats(){
       const allAtMax=last.sets.every(s=>parseInt(s.r)>=maxReps);
       if(allAtMax){
         const currW=parseFloat(last.sets[0].w)||0;
-        const nextW=currW+2.5;
+        const nextW=currW+prefs.step;
         html+=`<div class="row">
           <div class="ex-thumb">${thumb(ex)}</div>
           <div class="row-main">${esc(ex.name)}<small>Dernier : ${fmt(currW)} kg × ${plural(last.sets.length,'série')}</small></div>
@@ -861,10 +883,11 @@ function renderSettings(){
   timerSel=saved;
   document.getElementById('settingsContent').innerHTML=`
     ${installHtml()}
+    ${prefsHtml()}
     <section class="sec">
       <h2>Repos par défaut</h2>
       <div class="presets" style="margin:0">${presetButtons(saved,'saveTimerPref')}</div>
-      <div class="hint">Le minuteur se lance tout seul quand tu coches une série. Recommandé : 2-3 min sur les composés, 90 s sur les isolations.</div>
+      <div class="hint">Tu peux donner un autre temps à un exercice, depuis sa carte. Recommandé : 2-3 min sur les composés, 90 s sur les isolations.</div>
     </section>
     <section class="sec">
       <h2>Sauvegarde</h2>
@@ -884,8 +907,8 @@ function renderSettings(){
 function saveTimerPref(s,btn){
   timerSel=s;
   localStorage.setItem(KEY_TIMER,s);
-  document.querySelectorAll('#settingsContent .preset').forEach(b=>b.classList.remove('sel'));
-  btn.classList.add('sel');
+  pickOne(btn);
+  renderWorkout();
   showToast('Minuteur mis à jour');
 }
 
@@ -899,7 +922,7 @@ function plural(n,word){return `${n} ${word}${n>1?'s':''}`;}
 function buildBackup(){
   return{app:'LockIn',version:BACKUP_VERSION,exportedAt:new Date().toISOString(),data:{
     sessions:SESSIONS,hist:getAllHist(),bw:getBW(),goals:getGoals(),
-    timer:parseInt(localStorage.getItem(KEY_TIMER)||'120'),deload:deloadActive
+    timer:parseInt(localStorage.getItem(KEY_TIMER)||'120'),deload:deloadActive,prefs
   }};
 }
 
@@ -991,6 +1014,8 @@ function confirmImport(){
     [KEY_TIMER]:String(d.timer),
     [KEY_DELOAD]:JSON.stringify(d.deload)
   };
+  // Les sauvegardes d'avant la personnalisation n'ont pas ce champ : les réglages actuels restent
+  if(d.prefs)values[KEY_PREFS]=JSON.stringify(mergePrefs(d.prefs));
   const before=Object.keys(values).map(k=>[k,localStorage.getItem(k)]);
   try{Object.entries(values).forEach(([k,v])=>localStorage.setItem(k,v));}
   catch(err){
@@ -1000,6 +1025,7 @@ function confirmImport(){
   }
   SESSIONS=sessions;
   deloadActive=d.deload;
+  prefs=loadPrefs();applyPrefs();
   localStorage.removeItem(KEY_PICK);
   // Match the open workout to the imported set counts without clearing what is already typed
   Object.keys(SESSIONS).forEach(k=>{
@@ -1027,6 +1053,8 @@ function confirmReset(){
   localStorage.removeItem(KEY_GOALS);
   weekShift=null;
   localStorage.removeItem(KEY_DELOAD);
+  localStorage.removeItem(KEY_PREFS);
+  prefs=loadPrefs();applyPrefs();
   localStorage.removeItem(KEY_DRAFT);
   localStorage.removeItem(KEY_PICK);
   stopTimer();
@@ -1110,6 +1138,7 @@ function showDate(){
   document.getElementById('dateDisplay').textContent=document.getElementById('homeDate').textContent=now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 }
 function init(){
+  applyPrefs();
   showDate();
   document.getElementById('streakNum').textContent=getStreak();
   cur=getPlan()[0].k;

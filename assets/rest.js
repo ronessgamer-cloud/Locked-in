@@ -10,7 +10,7 @@ function restLeft(){return Math.max(0,Math.ceil((restEnd-Date.now())/1000));}
 function restOpen(){return restEl('rest').classList.contains('open');}
 
 // from : l'élément touché, d'où part l'ouverture
-function runTimer(from){beginRest(Date.now()+timerSel*1000,timerSel,from);}
+function runTimer(from,secs=timerSel){beginRest(Date.now()+secs*1000,secs,from);}
 function beginRest(end,total,from){
   clearTimeout(restGo);clearInterval(timerInterval);
   restEnd=end;restTotal=total;restLast=null;
@@ -34,6 +34,7 @@ function tick(){
   const left=restLeft();
   if(left===restLast)return;
   if(!left){endRest();return;}
+  if(left<=3)playTick();
   showSeconds(left);
 }
 function showSeconds(left){
@@ -70,8 +71,8 @@ function nextSet(){
 function nextHtml(){
   const next=nextSet();
   if(!next)return '';
-  const{ex,i,n}=next,set=sd[cur][ex.id].sets[i],last=getLast(ex.id)?.sets[i],w=set.w||last?.w,r=set.r||last?.r;
-  return `<span>Ensuite, série ${i+1} sur ${n}</span><strong>${esc(ex.name)}</strong>${w&&r?`<span>${set.w&&set.r?'':'Dernière fois : '}${esc(fmt(w))} kg × ${esc(r)}</span>`:''}`;
+  const{ex,i,n}=next,set=sd[cur][ex.id].sets[i],g=ghost(ex.id,i),w=set.w||g.w,r=set.r||g.r;
+  return `<span>Ensuite, série ${i+1} sur ${n}</span><strong>${esc(ex.name)}</strong>${w&&r?`<span>${set.w&&set.r?'':'Prévu : '}${esc(fmt(w))} kg × ${esc(r)}</span>`:''}`;
 }
 
 function openRest(from){
@@ -107,6 +108,7 @@ function endRest(){
   localStorage.removeItem(KEY_REST);
   restEl('timerBanner').classList.remove('visible');
   navigator.vibrate?.([120,80,120]);
+  playEnd();
   if(!open){showToast('Repos terminé, go !');return;}
   restText('.rest-num','<b>GO</b>');
   document.querySelectorAll('.rest-num').forEach(n=>n.classList.add('short'));
@@ -119,6 +121,7 @@ function endRest(){
 function stopTimer(){
   clearTimeout(restGo);clearInterval(timerInterval);timerInterval=null;
   localStorage.removeItem(KEY_REST);
+  quietSound();
   if(restOpen())shrinkRest();
   restEl('timerBanner').classList.remove('visible');
 }
