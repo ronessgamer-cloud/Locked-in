@@ -1,0 +1,24 @@
+/* ── CARTE DES MUSCLES ── */
+:root{--tired:#ff4b3e;--half:#ffb02e;}
+[data-accent=or]{--half:#ff9230;}
+.body-panel{padding:8px 8px 10px;}
+.body-tabs{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--surface2);border-radius:17px;padding:4px;}
+.body-tabs i{position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:13px;background:var(--surface3);transform:translateX(calc(var(--i,0)*100%));transition:transform .45s var(--out);}
+.body-tabs button{position:relative;min-height:44px;font-size:14px;font-weight:750;color:var(--muted);transition:color .3s;}
+.body-tabs [aria-pressed=true]{color:var(--text);}
+.body-stage{position:relative;height:min(480px,62vh);margin-top:8px;border-radius:18px;overflow:hidden;background:radial-gradient(ellipse 34% 4.5% at 50% 95%,rgba(0,0,0,.6),transparent),radial-gradient(ellipse 75% 60% at 50% 42%,#2a2a33,var(--surface) 78%);}
+.body-stage canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab;opacity:0;transition:opacity .4s;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.body-stage.ready canvas{opacity:1;}
+.body-stage.off{display:none;}
+.body-flip{position:absolute;right:10px;top:10px;height:44px;padding:0 15px 0 12px;border-radius:22px;background:rgba(11,11,13,.5);display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;transition:transform .2s var(--out);}
+.body-flip:active{transform:scale(.92);}
+.body-flip svg{font-size:20px;}
+.body-info{padding:14px 8px 16px;min-height:92px;}
+.body-info b{font-size:18px;font-weight:800;letter-spacing:-.3px;overflow-wrap:anywhere;}
+.body-info p{color:var(--mid);margin-top:3px;}
+.body-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.body-list button{min-height:46px;padding:0 13px;border-radius:15px;background:var(--surface2);display:flex;align-items:center;gap:9px;text-align:left;font-size:14px;font-weight:650;box-shadow:inset 0 0 0 2px transparent;transition:box-shadow .25s,transform .25s var(--out);}
+.body-list button:active{transform:scale(.96);}
+.body-list .sel{box-shadow:inset 0 0 0 2px var(--text);}
+.body-list i{width:12px;height:12px;border-radius:50%;flex:none;transition:background .4s;}
+.body-list b{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;}
