@@ -108,6 +108,7 @@ button.ex-head:active .ex-thumb{transform:scale(.94);}
 .fig .f-tor{stroke:#f1f1f5;stroke-width:18;}
 .fig .f-body{stroke:#f1f1f5;fill:#f1f1f5;stroke-width:9;}
 .fig .f-head{fill:#f1f1f5;}
+.fig .f-over{stroke:#25252c;stroke-width:3;}
 .fig .f-th{stroke:#dcdce4;stroke-width:12.5;}
 .fig .f-sh{stroke:#dcdce4;stroke-width:9.5;}
 .fig .f-foot{stroke:#dcdce4;stroke-width:6.5;}
