@@ -157,7 +157,7 @@ let goalId=null;
 function openGoal(id=null){
   const hist=sortedHist(),g=getGoals().find(x=>x.id===id),st=g&&goalState(g,hist);
   goalId=id;
-  const seen=[],exos=allExercises().filter(x=>!seen.some(n=>sameName(n,x.name))&&seen.push(x.name));
+  const seen=[],exos=activeExercises().filter(x=>!seen.some(n=>sameName(n,x.name))&&seen.push(x.name));
   document.getElementById('goalTitle').textContent=st?.done?'Objectif atteint':g?'Modifier l\'objectif':'Nouvel objectif';
   document.getElementById('goalBody').innerHTML=st
     ?`<p style="margin-bottom:14px">${esc(st.ex.name)}${st.done?`, ${fmt(g.kg)} kg le ${curveDate(st.at)}. Bien joué.`:''}</p>`
@@ -201,25 +201,25 @@ function removeGoal(){
 function renderGoals(){const el=document.getElementById('goalSec');if(el)el.innerHTML=goalsHtml();}
 
 // ── BADGES ──
-const FULL_WEEK=5,STEADY_WEEK=3;
+const STEADY_WEEK=3;
 const BADGES=[
   {k:'seances',c:'upper',name:'Assiduité',steps:[1,10,25,50,100,200],unit:n=>plural(n,'séance'),about:'Le nombre total de séances enregistrées.'},
   {k:'tonnes',c:'lower',name:'Tonnage',steps:[10,50,100,250,500,1000],unit:n=>plural(n,'tonne'),about:'Tout le poids soulevé, répétition après répétition.'},
   {k:'records',c:'push',name:'Records',steps:[1,10,25,50,100],unit:n=>plural(n,'record'),about:'Chaque fois que tu dépasses ta charge max sur un exercice.'},
-  {k:'regularite',c:'pull',name:'Régularité',steps:[2,4,8,12,26,52],unit:n=>plural(n,'semaine')+' de suite',about:`Ta plus longue série de semaines avec au moins ${STEADY_WEEK} séances.`},
-  {k:'complete',c:'legs',name:'Semaine pleine',steps:[1,4,10,25,52],unit:n=>n>1?`${n} semaines pleines`:'1 semaine pleine',about:'Les semaines où tu as fait tes cinq séances.'},
+  {k:'regularite',c:'pull',name:'Régularité',steps:[2,4,8,12,26,52],unit:n=>plural(n,'semaine')+' de suite',about:`Ta plus longue série de semaines avec au moins ${STEADY_WEEK} séances, ou toutes celles prévues si ton programme en a moins.`},
+  {k:'complete',c:'legs',name:'Semaine pleine',steps:[1,4,10,25,52],unit:n=>n>1?`${n} semaines pleines`:'1 semaine pleine',about:'Les semaines où tu as fait toutes les séances prévues par ton programme.'},
   {k:'objectifs',c:'stats',name:'Objectifs',steps:[1,3,5,10,20],unit:n=>n>1?`${n} objectifs atteints`:'1 objectif atteint',about:'Les objectifs de charge que tu as atteints.'}
 ];
 function badgeValues(hist=sortedHist()){
   const weeks={};
-  hist.forEach(e=>{const w=weekStart(e.date);(weeks[w]=weeks[w]||{days:new Set(),keys:new Set()});weeks[w].days.add(localDay(e.date));weeks[w].keys.add(e.sessionKey);});
+  hist.forEach(e=>{const w=weekStart(e.date);(weeks[w]=weeks[w]||{days:new Set(),done:new Set()});weeks[w].days.add(localDay(e.date));weeks[w].done.add(localDay(e.date)+e.sessionKey);});
   let run=0,longest=0,prev=null;
-  Object.keys(weeks).map(Number).sort((a,b)=>a-b).filter(w=>weeks[w].days.size>=STEADY_WEEK).forEach(w=>{
+  Object.keys(weeks).map(Number).sort((a,b)=>a-b).filter(w=>weeks[w].days.size>=Math.min(STEADY_WEEK,weekTarget(w))).forEach(w=>{
     run=prev!==null&&weekStart(prev,1)===w?run+1:1;prev=w;longest=Math.max(longest,run);
   });
   return{
     seances:getStreak(),tonnes:Math.floor(hist.reduce((a,e)=>a+entryKg(e),0)/1000),records:getRecords(hist).length,regularite:longest,
-    complete:Object.values(weeks).filter(w=>w.keys.size>=FULL_WEEK).length,objectifs:getGoals().filter(g=>goalState(g,hist).done).length
+    complete:Object.keys(weeks).filter(w=>weeks[w].done.size>=weekTarget(+w)).length,objectifs:getGoals().filter(g=>goalState(g,hist).done).length
   };
 }
 function badgeLevel(b,v){return b.steps.filter(s=>v>=s).length;}
