@@ -1,0 +1,9 @@
+// À coller dans la console Firebase : Firestore > Règles. Chaque compte ne voit que sa propre sauvegarde.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /backups/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
