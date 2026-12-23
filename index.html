@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="assets/rest.css?v=1">
 <link rel="stylesheet" href="assets/program.css?v=1">
 <link rel="stylesheet" href="assets/prefs.css?v=1">
+<link rel="stylesheet" href="assets/share.css?v=1">
 <link rel="stylesheet" href="assets/body.css?v=1">
 <script>
 // Avant le premier affichage, pour que l'intro soit déjà dans la bonne couleur
@@ -256,7 +257,20 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
     <p id="partyText" style="--n:2"></p>
     <div class="party-news" id="partyNews" style="--n:2"></div>
     <div class="party-nums" id="partyNums" style="--n:3"></div>
-    <button class="btn btn-main" style="--n:4" onclick="closeParty()">Terminer</button>
+    <div class="party-acts" style="--n:4">
+      <button class="btn btn-soft" onclick="openLastCard()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v7h14v-7"/></svg>Partager</button>
+      <button class="btn btn-main" onclick="closeParty()">Terminer</button>
+    </div>
+  </div>
+</div>
+
+<!-- CARTE À PARTAGER -->
+<div class="share" id="share" role="dialog" aria-modal="true" aria-label="Carte à partager">
+  <div class="share-card"><img id="shareImg" alt=""></div>
+  <div class="share-hint" id="shareHint"></div>
+  <div class="share-acts">
+    <button class="btn btn-soft" onclick="closeCard()">Fermer</button>
+    <button class="btn btn-main" id="shareGo" onclick="shareCard()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v7h14v-7"/></svg><span id="shareLabel">Partager</span></button>
   </div>
 </div>
 
@@ -270,6 +284,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
 <script src="assets/rest.js?v=2"></script>
 <script src="assets/program.js?v=1"></script>
 <script src="assets/prefs.js?v=1"></script>
+<script src="assets/share.js?v=1"></script>
 <script src="assets/body.js?v=1" data-mesh="assets/body.bin?v=1" data-map="assets/muscles.png?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
@@ -851,7 +866,7 @@ function renderStats(){
       const chips=e.sets.map(s=>`<span class="chip">${esc(fmt(s.w||'?'))} kg × ${esc(s.r||'?')}</span>`).join('');
       html+=`<div class="hist-ex">${esc(exName)}</div><div class="chips">${chips}</div>${noteHtml(e.note)}`;
     });
-    html+=`</div></div></div></div>`;
+    html+=`${cardButtons(date,data.entries)}</div></div></div></div>`;
   });
 
   if(!Object.keys(byDate).length)html+=`<div class="panel empty">Ta première séance enregistrée s'affichera ici</div>`;
