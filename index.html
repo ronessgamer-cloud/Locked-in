@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="assets/rest.css?v=1">
 <link rel="stylesheet" href="assets/program.css?v=1">
 <link rel="stylesheet" href="assets/prefs.css?v=1">
+<link rel="stylesheet" href="assets/cloud.css?v=1">
 <script>
 // Avant le premier affichage, pour que l'intro soit déjà dans la bonne couleur
 try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_prefs')).accent;}catch(e){}
@@ -182,6 +183,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
     <p>Tes séances d'avant sont restées dans Safari. Si tu n'as pas encore le fichier, ouvre LockIn dans Safari, va dans Réglages et touche «&nbsp;Exporter mes données&nbsp;». Puis reviens l'importer ici.</p>
     <div class="stack">
       <button class="btn btn-main" onclick="pickImport()">Importer ma sauvegarde</button>
+      <button class="btn btn-soft" id="welcomeCloud" onclick="openCloud('in')">Me connecter à ma sauvegarde en ligne</button>
       <button class="btn btn-soft" onclick="endWelcome()">Commencer à zéro</button>
     </div>
   </div>
@@ -202,11 +204,16 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>Réinitialiser les données ?</h2>
     <p>Ton historique de séances, tes notes, tes pesées, tes objectifs et ta saisie en cours seront effacés définitivement. Ton prénom, ta couleur et tes réglages de séance reviennent à zéro. Ton programme, tes exercices et le repos par défaut sont conservés.</p>
+    <p id="resetCloud">Ta sauvegarde en ligne n'est pas effacée, mais ce téléphone en sera déconnecté. Si tu te reconnectes, tes données reviendront.</p>
     <div class="stack">
       <button class="btn btn-danger" onclick="confirmReset()">Tout effacer</button>
       <button class="btn btn-soft" onclick="closeModal('resetModal')">Annuler</button>
     </div>
   </div>
+</div>
+
+<div class="modal-overlay" id="cloudModal">
+  <div class="sheet" id="cloudBody" role="dialog" aria-modal="true" aria-labelledby="cloudTitle"></div>
 </div>
 
 <div class="modal-overlay" id="timerModal">
@@ -269,6 +276,7 @@ try{document.documentElement.dataset.accent=JSON.parse(localStorage.getItem('li_
 <script src="assets/rest.js?v=2"></script>
 <script src="assets/program.js?v=1"></script>
 <script src="assets/prefs.js?v=1"></script>
+<script src="assets/cloud.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
 const ICON={
@@ -283,7 +291,8 @@ const ICON={
   plus:'<path d="M12 5v14M5 12h14"/>',
   share:'<path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v7h14v-7"/>',
   clock:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5"/>',
-  load:'<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 14v6h14v-6"/>'
+  load:'<path d="M12 4v11M8 11.5l4 3.5 4-3.5M5 14v6h14v-6"/>',
+  cloud:'<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.02A4 4 0 0 1 17.5 18.5M12 20v-7M9 15.5l3-3 3 3"/>'
 };
 function icon(n){return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;}
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
@@ -915,13 +924,14 @@ function renderSettings(){
       <div class="presets" style="margin:0">${presetButtons(saved,'saveTimerPref')}</div>
       <div class="hint">Tu peux donner un autre temps à un exercice, depuis sa carte. Recommandé : 2-3 min sur les composés, 90 s sur les isolations.</div>
     </section>
+    ${cloudHtml()}
     <section class="sec">
-      <h2>Sauvegarde</h2>
+      <h2>${cloudReady()?'Sauvegarde en fichier':'Sauvegarde'}</h2>
       <div class="stack">
         <button class="btn btn-main" onclick="exportData()">${icon('share')}Exporter mes données</button>
         <button class="btn btn-soft" onclick="pickImport()">${icon('load')}Importer une sauvegarde</button>
       </div>
-      <div class="hint">Tes données sont stockées uniquement dans ${INSTALLED?'cette appli':'ce navigateur'}. Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.</div>
+      <div class="hint">${cloudOn()?'Une copie en plus, si tu veux.':`Tes données sont stockées uniquement dans ${INSTALLED?'cette appli':'ce navigateur'}.`} Exporte-les régulièrement et garde le fichier ailleurs que sur ce téléphone.</div>
     </section>
     <section class="sec">
       <h2>Données</h2>
@@ -1034,31 +1044,25 @@ function mergeSessions(imported){
   return merged;
 }
 
-function confirmImport(){
-  const d=pendingImport;
-  if(!d)return;
-  pendingImport=null;
-  closeModal('importModal');
-  const sessions=mergeSessions(d.sessions),program=d.prog||prog();
+// Remplace les données du téléphone par d, puis redessine tout. En cas d'échec, rien n'a bougé.
+function storeData(d){
   const values={
-    [KEY_SESSIONS]:JSON.stringify(sessions),
-    [KEY_PROG]:JSON.stringify(program),
-    [KEY_HIST]:JSON.stringify(mergeEntries(getAllHist(),d.hist,e=>e.exId+'|'+e.date)),
-    [KEY_BW]:JSON.stringify(mergeEntries(getBW(),d.bw,p=>p.date+'|'+p.w)),
-    [KEY_GOALS]:JSON.stringify(mergeEntries(getGoals(),d.goals,g=>g.id)),
+    [KEY_SESSIONS]:JSON.stringify(d.sessions),
+    [KEY_PROG]:JSON.stringify(d.prog),
+    [KEY_HIST]:JSON.stringify(d.hist),
+    [KEY_BW]:JSON.stringify(d.bw),
+    [KEY_GOALS]:JSON.stringify(d.goals),
     [KEY_TIMER]:String(d.timer),
-    [KEY_DELOAD]:JSON.stringify(d.deload)
+    [KEY_DELOAD]:JSON.stringify(d.deload),
+    [KEY_PREFS]:JSON.stringify(d.prefs)
   };
-  // Les sauvegardes d'avant la personnalisation n'ont pas ce champ : les réglages actuels restent
-  if(d.prefs)values[KEY_PREFS]=JSON.stringify(mergePrefs(d.prefs));
   const before=Object.keys(values).map(k=>[k,localStorage.getItem(k)]);
   try{Object.entries(values).forEach(([k,v])=>localStorage.setItem(k,v));}
   catch(err){
     before.forEach(([k,v])=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v));
-    showToast('Import impossible : stockage plein','alert');
-    return;
+    return false;
   }
-  SESSIONS=sessions;PROG=program;
+  SESSIONS=d.sessions;PROG=d.prog;
   deloadActive=d.deload;
   prefs=loadPrefs();applyPrefs();
   localStorage.removeItem(KEY_PICK);
@@ -1066,14 +1070,33 @@ function confirmImport(){
   endWelcome();
   closeSetup();
   refreshProgram();
-  showToast('Sauvegarde importée');
+  return true;
+}
+
+function confirmImport(){
+  const d=pendingImport;
+  if(!d)return;
+  pendingImport=null;
+  closeModal('importModal');
+  const stored=storeData({
+    sessions:mergeSessions(d.sessions),prog:d.prog||prog(),
+    hist:mergeEntries(getAllHist(),d.hist,e=>e.exId+'|'+e.date),
+    bw:mergeEntries(getBW(),d.bw,p=>p.date+'|'+p.w),
+    goals:mergeEntries(getGoals(),d.goals,g=>g.id),
+    timer:d.timer,deload:d.deload,
+    // Les sauvegardes d'avant la personnalisation n'ont pas ce champ : les réglages actuels restent
+    prefs:d.prefs?mergePrefs(d.prefs):prefs
+  });
+  showToast(stored?'Sauvegarde importée':'Import impossible : stockage plein',stored?'check':'alert');
 }
 
 function resetData(){
+  document.getElementById('resetCloud').style.display=cloudOn()?'':'none';
   // Use custom modal instead of confirm() which fails in iframes
   document.getElementById('resetModal').classList.add('open');
 }
 function confirmReset(){
+  forgetCloud();
   localStorage.removeItem(KEY_HIST);
   localStorage.removeItem(KEY_BW);
   localStorage.removeItem(KEY_GOALS);
@@ -1121,6 +1144,7 @@ function installHtml(){
 // Premier lancement depuis l'écran d'accueil : propose de récupérer l'historique resté dans Safari
 function openWelcome(){
   if(!INSTALLED||localStorage.getItem(KEY_WELCOME)||getAllHist().length||getBW().length)return;
+  document.getElementById('welcomeCloud').style.display=cloudReady()?'':'none';
   document.getElementById('welcomeModal').classList.add('open');
 }
 function endWelcome(){localStorage.setItem(KEY_WELCOME,'1');closeModal('welcomeModal');}
@@ -1181,6 +1205,7 @@ function init(){
   restoreRest();
   if(first)openSetup('ask',true);
   openWelcome();
+  cloudStart();
 }
 
 init();
