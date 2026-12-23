@@ -15,7 +15,7 @@
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css?v=2">
 <link rel="stylesheet" href="assets/progress.css?v=1">
-<link rel="stylesheet" href="assets/home.css?v=1">
+<link rel="stylesheet" href="assets/home.css?v=2">
 <link rel="stylesheet" href="assets/rest.css?v=1">
 </head>
 <body data-page="home" data-c="upper">
@@ -86,11 +86,11 @@
   </div>
   <div class="tabs-wrap">
     <div class="tabs" id="tabs"><div class="tab-ind"></div>
-      <button class="tab" id="tab-UP" onclick="switchSession('UP')"><b>Upper</b><span>Lun</span></button>
-      <button class="tab" id="tab-LO" onclick="switchSession('LO')"><b>Lower</b><span>Mar</span></button>
-      <button class="tab" id="tab-PU" onclick="switchSession('PU')"><b>Push</b><span>Jeu</span></button>
-      <button class="tab" id="tab-PL" onclick="switchSession('PL')"><b>Pull</b><span>Ven</span></button>
-      <button class="tab" id="tab-LE" onclick="switchSession('LE')"><b>Legs</b><span>Sam</span></button>
+      <button class="tab" id="tab-UP" onclick="switchSession('UP')"><b>Upper</b><span></span></button>
+      <button class="tab" id="tab-LO" onclick="switchSession('LO')"><b>Lower</b><span></span></button>
+      <button class="tab" id="tab-PU" onclick="switchSession('PU')"><b>Push</b><span></span></button>
+      <button class="tab" id="tab-PL" onclick="switchSession('PL')"><b>Pull</b><span></span></button>
+      <button class="tab" id="tab-LE" onclick="switchSession('LE')"><b>Legs</b><span></span></button>
     </div>
   </div>
   <div class="content" id="mainContent"></div>
@@ -240,7 +240,7 @@
 
 <script src="assets/figures.js?v=1"></script>
 <script src="assets/progress.js?v=1"></script>
-<script src="assets/home.js?v=1"></script>
+<script src="assets/home.js?v=2"></script>
 <script src="assets/rest.js?v=1"></script>
 <script>
 // Icônes au trait (dessinées dans une grille de 24)
@@ -462,8 +462,8 @@ function toggleSet(exId,i){
   row?.classList.toggle('done',set.done);
   row?.classList.toggle('pop',set.done);
   document.getElementById(`btn-${exId}-${i}`)?.setAttribute('aria-pressed',set.done);
-  updateProgress();
   saveDraft();
+  updateProgress();
   if(!set.done)return;
   navigator.vibrate?.(12);
   restFrom=exId;
@@ -481,7 +481,7 @@ function updateProgress(){
     document.querySelectorAll(`#dots-${ex.id} i`).forEach((d,i)=>d.classList.toggle('on',!!sets[i]?.done));
   });
   document.getElementById('pPct').textContent=(total>0?Math.round((done/total)*100):0)+'%';
-  document.getElementById('heroSub').textContent=`${DAYS[cur]}, ${plural(s.exercises.length,'exercice')}, ${plural(total,'série')}`;
+  updatePlanLabels();
 }
 function updateExName(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){ex.name=v;saveSessions();}}
 function updateExSets(id,v){const ex=SESSIONS[cur].exercises.find(e=>e.id===id);if(ex){const n=parseInt(v)||3;ex.sets=n;sd[cur][id].sets=Array.from({length:n},(_,i)=>sd[cur][id].sets[i]||{w:'',r:'',done:false});saveSessions();saveDraft();}}
@@ -608,7 +608,6 @@ function pickCurve(exId,ev){
 }
 
 // ── RENDER WORKOUT ──
-const DAYS={UP:'Lundi',LO:'Mardi',PU:'Jeudi',PL:'Vendredi',LE:'Samedi'};
 function renderWorkout(){
   const s=SESSIONS[cur];
   document.getElementById('heroTitle').textContent=s.name;
@@ -1001,6 +1000,7 @@ function confirmImport(){
   }
   SESSIONS=sessions;
   deloadActive=d.deload;
+  localStorage.removeItem(KEY_PICK);
   // Match the open workout to the imported set counts without clearing what is already typed
   Object.keys(SESSIONS).forEach(k=>{
     initSD(k);
@@ -1028,6 +1028,7 @@ function confirmReset(){
   weekShift=null;
   localStorage.removeItem(KEY_DELOAD);
   localStorage.removeItem(KEY_DRAFT);
+  localStorage.removeItem(KEY_PICK);
   stopTimer();
   justSaved=null;
   deloadActive=false;
@@ -1077,6 +1078,8 @@ let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)hiddenAt=Date.now();
   else if(INSTALLED&&hiddenAt&&Date.now()-hiddenAt>2*3600*1000)location.reload();
+  // Minuit est passé : la journée d'hier est jouée, le programme se recale
+  else if(shownDay!==localDay(Date.now())){showDate();renderHome();updatePlanLabels();}
 });
 
 let toastTimer=null;
@@ -1100,11 +1103,16 @@ addEventListener('scroll',()=>{
 },{passive:true});
 
 // ── INIT ──
-function init(){
+let shownDay='';
+function showDate(){
   const now=new Date();
+  shownDay=localDay(now);
   document.getElementById('dateDisplay').textContent=document.getElementById('homeDate').textContent=now.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+}
+function init(){
+  showDate();
   document.getElementById('streakNum').textContent=getStreak();
-  cur=WEEK_PLAN[now.getDay()]||'UP';
+  cur=getPlan()[0].k;
   timerSel=parseInt(localStorage.getItem(KEY_TIMER)||'120');
   Object.keys(SESSIONS).forEach(k=>initSD(k));
   restoreDrafts();

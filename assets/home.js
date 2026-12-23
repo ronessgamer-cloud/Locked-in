@@ -1,6 +1,9 @@
 // ── ACCUEIL ──
-const WEEK_PLAN={1:'UP',2:'LO',4:'PU',5:'PL',6:'LE'};
-const PLAN_SIZE=Object.keys(WEEK_PLAN).length;
+// Le programme est une suite, pas des jours fixes : Upper, Lower, repos, Push, Pull, Legs, repos.
+// Il est recalculé depuis l'historique. Un jour sans séance enregistrée est un repos, et la suite se décale.
+const PLAN_ORDER=['UP','LO','PU','PL','LE'],REST_AFTER=['LO','LE'],PLAN_SIZE=PLAN_ORDER.length;
+// Séance choisie un jour de repos : {day,k}. Elle ne vaut que pour ce jour-là, donc elle n'est pas dans la sauvegarde.
+const KEY_PICK='li_pick';
 
 function dayAt(ts,n){const d=new Date(ts);return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);}
 function dayName(d){return d.toLocaleDateString('fr-FR',{weekday:'long'});}
@@ -11,21 +14,43 @@ function freshDraft(){
   const d=getDrafts(),k=Object.keys(d).filter(k=>SESSIONS[k]&&!saved.has(k)&&Date.now()-d[k].at<DRAFT_REOPEN_AGE).sort((a,b)=>d[b].at-d[a].at)[0];
   return k||null;
 }
-// Prochaine séance du programme, sans celles déjà faites cette semaine
-function nextPlanned(){
-  const monday=weekStart(Date.now(),1),did=new Set(sortedHist().filter(e=>Date.parse(e.date)>=weekStart(Date.now())).map(e=>e.sessionKey));
-  for(let n=1;n<=14;n++){
-    const d=dayAt(Date.now(),n),k=WEEK_PLAN[d.getDay()];
-    if(k&&!(d<monday&&did.has(k)))return{k,when:n===1?'demain':dayName(d)};
-  }
+function getPick(){
+  try{const p=JSON.parse(localStorage.getItem(KEY_PICK));return p&&p.day===localDay(Date.now())&&SESSIONS[p.k]?p.k:null;}catch(e){return null;}
 }
+// Avance d'une séance dans le programme. Une séance sautée reste à faire dans le même tour ;
+// refaire une séance du tour en cours reprend le programme à partir d'elle.
+function planStep(st,k,day){
+  if(k!==st.prev){
+    st.round=!st.prev||st.round.includes(k)?PLAN_ORDER.slice(0,PLAN_ORDER.indexOf(k)+1):[...st.round,k];
+    if(st.round.length===PLAN_SIZE)st.round=[];
+  }
+  st.prev=k;st.day=day;
+}
+// Les séances à venir sur deux semaines, aujourd'hui compris s'il reste à faire : [{k,d,n}], n = jours d'attente
+function getPlan(){
+  const st={round:[],prev:null,day:null},seen=new Set(),now=Date.now(),today=localDay(now),out=[];
+  sortedHist().forEach(e=>{
+    const day=localDay(e.date),id=day+e.sessionKey;
+    if(!PLAN_ORDER.includes(e.sessionKey)||seen.has(id))return;
+    seen.add(id);planStep(st,e.sessionKey,day);
+  });
+  const draft=freshDraft(),started=draft&&localDay(getDrafts()[draft].at)===today?draft:null;
+  for(let n=st.day===today?1:0;n<14;n++){
+    const d=dayAt(now,n),chosen=n?null:started||getPick();
+    if(!chosen&&REST_AFTER.includes(st.prev)&&st.day===localDay(dayAt(now,n-1)))continue;
+    const k=chosen||PLAN_ORDER.find(x=>!st.round.includes(x));
+    out.push({k,d,n});planStep(st,k,localDay(d));
+  }
+  return out;
+}
+function planWhen(p){return p.n===0?'aujourd\'hui':p.n===1?'demain':dayName(p.d);}
 function setCount(k){return SESSIONS[k].exercises.reduce((a,ex)=>a+visibleSets(ex),0);}
 
 // Ce que l'accueil met en avant : la séance commencée, celle déjà faite, celle du jour, ou le repos
 function homeState(){
   const today=localDay(Date.now()),done=sortedHist().filter(e=>localDay(e.date)===today),draft=freshDraft();
-  const plan=WEEK_PLAN[new Date().getDay()],next=nextPlanned();
-  const later=`Prochaine séance : ${SESSIONS[next.k].name}, ${next.when}`;
+  const plan=getPlan(),todo=plan[0].n?null:plan[0].k,next=plan.find(p=>p.n);
+  const later=`Prochaine séance : ${SESSIONS[next.k].name}, ${planWhen(next)}`;
   if(draft){
     const n=SESSIONS[draft].exercises.reduce((a,ex)=>a+sd[draft][ex.id].sets.slice(0,visibleSets(ex)).filter(s=>s.done).length,0);
     return{k:draft,kick:'Séance en cours',title:SESSIONS[draft].name,sub:`${plural(n,'série')} sur ${setCount(draft)}`,part:n/Math.max(1,setCount(draft)),btn:'Reprendre'};
@@ -34,13 +59,29 @@ function homeState(){
     const k=SESSIONS[done[done.length-1].sessionKey]?done[done.length-1].sessionKey:cur;
     return{k,kick:'Séance faite',title:SESSIONS[k].name,sub:`${kgText(done.reduce((a,e)=>a+entryKg(e),0))} soulevés aujourd'hui. ${later}`,done:true,btn:'Voir mes stats'};
   }
-  if(plan)return{k:plan,kick:'Séance du jour',title:SESSIONS[plan].name,sub:`${plural(SESSIONS[plan].exercises.length,'exercice')}, ${plural(setCount(plan),'série')}`,btn:'Commencer'};
+  if(todo)return{k:todo,kick:'Séance du jour',title:SESSIONS[todo].name,sub:`${plural(SESSIONS[todo].exercises.length,'exercice')}, ${plural(setCount(todo),'série')}`,btn:'Commencer'};
   return{k:next.k,rest:true,kick:'Aujourd\'hui',title:'Repos',sub:later,btn:`Faire ${SESSIONS[next.k].name} quand même`};
 }
 function homeColor(){const s=homeState();return s.rest?'stats':SESSIONS[s.k].type;}
 
+// Les onglets et le haut de la page Séance donnent le prochain jour de chaque séance
+function updatePlanLabels(){
+  const plan=getPlan(),today=localDay(Date.now()),next=k=>plan.find(p=>p.k===k);
+  PLAN_ORDER.forEach(k=>{const p=next(k);document.querySelector(`#tab-${k} span`).textContent=p.n?capital(p.d.toLocaleDateString('fr-FR',{weekday:'short'}).slice(0,3)):'Auj.';});
+  const done=getAllHist().some(e=>e.sessionKey===cur&&localDay(e.date)===today),ex=SESSIONS[cur].exercises;
+  document.getElementById('heroSub').textContent=`${done?'Faite aujourd\'hui':capital(planWhen(next(cur)))}, ${plural(ex.length,'exercice')}, ${plural(setCount(cur),'série')}`;
+}
 function openSession(k){switchSession(k);switchPage('workout');}
-function homeGo(){const s=homeState();if(s.done)switchPage('stats');else openSession(s.k);}
+function homeGo(){
+  const s=homeState();
+  if(s.done){switchPage('stats');return;}
+  if(s.rest){
+    localStorage.setItem(KEY_PICK,JSON.stringify({day:localDay(Date.now()),k:s.k}));
+    updatePlanLabels();
+    showToast(`Jour de ${SESSIONS[s.k].name}, la suite est décalée`);
+  }
+  openSession(s.k);
+}
 function homeGoal(id){
   switchPage('stats');
   if(!id){openGoal();return;}
@@ -48,24 +89,25 @@ function homeGoal(id){
 }
 
 function weekStripHtml(){
-  const from=weekStart(Date.now()),today=localDay(Date.now()),by={};
+  const from=weekStart(Date.now()),today=localDay(Date.now()),by={},plan=Object.fromEntries(getPlan().map(p=>[localDay(p.d),p.k]));
   sortedHist().forEach(e=>{if(Date.parse(e.date)>=from)by[localDay(e.date)]=e.sessionKey;});
   const n=Object.keys(by).length;
   return `<section class="sec"><h2>Ta semaine</h2><div class="panel">
     <div class="days">${[...'LMMJVSD'].map((l,i)=>{
-      const d=dayAt(from,i),key=localDay(d),k=by[key],plan=WEEK_PLAN[d.getDay()],type=(SESSIONS[k]||SESSIONS[plan])?.type||'stats';
-      const label=`${dayName(d)} : ${k?`${SESSIONS[k]?.name||'séance'} faite`:plan?SESSIONS[plan].name:'repos'}`;
-      return `<div class="day${k?' did':plan?' plan':''}${key===today?' now':''}" data-c="${type}" role="img" aria-label="${label}"><span>${l}</span><div>${k?icon('check'):d.getDate()}</div></div>`;
+      const d=dayAt(from,i),key=localDay(d),k=by[key],todo=k?null:plan[key],s=SESSIONS[k||todo],type=s?.type||'stats';
+      const label=`${dayName(d)} : ${k?`${SESSIONS[k]?.name||'séance'} faite`:todo?s.name:'repos'}`;
+      return `<div class="day${k?' did':todo?' plan':''}${key===today?' now':''}" data-c="${type}" role="img" aria-label="${label}"><span>${l}</span><div>${k?icon('check'):d.getDate()}</div><small>${s?s.name:'Repos'}</small></div>`;
     }).join('')}</div>
     <p class="days-sum">${n?`${plural(n,'séance')} sur ${PLAN_SIZE}${n>=PLAN_SIZE?', semaine pleine':''}`:'Ta première séance de la semaine t\'attend'}</p>
   </div></section>`;
 }
+function capital(t){return t[0].toUpperCase()+t.slice(1);}
 function sessionsHtml(){
-  const last={};
+  const last={},plan=getPlan();
   sortedHist().forEach(e=>last[e.sessionKey]=e.date);
   const ago=t=>{const n=Math.round((dayAt(Date.now(),0)-dayAt(t,0))/DAY);return n<=0?'Faite aujourd\'hui':n===1?'Faite hier':`Il y a ${n} jours`;};
   return `<section class="sec"><h2>Tes séances</h2><div class="reel">${Object.keys(DEFAULT_SESSIONS).map(k=>`<button class="reel-card" data-c="${SESSIONS[k].type}" onclick="openSession('${k}')">
-    <img src="assets/${SESSIONS[k].type}.webp" alt=""><b>${SESSIONS[k].name}</b><span>${last[k]?ago(last[k]):DAYS[k]}</span></button>`).join('')}</div></section>`;
+    <img src="assets/${SESSIONS[k].type}.webp" alt=""><b>${SESSIONS[k].name}</b><span>${last[k]?ago(last[k]):capital(planWhen(plan.find(p=>p.k===k)))}</span></button>`).join('')}</div></section>`;
 }
 // L'objectif et le badge les plus proches d'être atteints
 function reachHtml(){

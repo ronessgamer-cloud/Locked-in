@@ -18,6 +18,8 @@
 .day.plan div{background:var(--tint);color:var(--c);}
 .day.did div{background:var(--c);color:var(--ink);font-size:20px;}
 .day.did svg{stroke-width:3;}
+.day small{display:block;margin-top:7px;font-size:12px;font-weight:650;color:var(--muted);}
+.day.plan small,.day.did small{color:var(--text);}
 .day.now span{color:var(--text);}
 .day.now div{outline:2px solid var(--text);outline-offset:2px;}
 .days-sum{margin-top:15px;font-weight:650;}
