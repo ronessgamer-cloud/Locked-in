@@ -1,0 +1,12 @@
+/* ── CARTE DE SÉANCE À PARTAGER ── */
+.party-acts{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+.hist-share{margin-top:16px;}
+.share{position:fixed;inset:0;z-index:650;background:var(--surface);display:flex;flex-direction:column;gap:16px;padding:var(--safe-t) 18px calc(18px + var(--safe-b));opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s;}
+.share.open{opacity:1;visibility:visible;transition:opacity .3s;}
+.share-card{flex:1;min-height:0;display:grid;place-items:center;perspective:1100px;container-type:size;}
+.share-card img{display:block;width:min(100cqw,56.25cqh);aspect-ratio:9/16;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.5);opacity:0;}
+.share.ready .share-card img{opacity:1;animation:deal .8s var(--out) both;}
+@keyframes deal{from{opacity:0;transform:translateY(70px) rotateX(-24deg) scale(.9)}}
+.share-acts{width:100%;max-width:584px;margin:0 auto;display:grid;grid-template-columns:auto 1fr;gap:9px;}
+.share-acts .btn:disabled{opacity:.45;}
+.share-hint{font-size:13px;color:var(--muted);text-align:center;text-wrap:balance;min-height:19px;}
